@@ -16,3 +16,5 @@ Jo marga tumhi dakhavtay tyavarti chaltoy ani pudhehi chalat rahil, mala margada
 
 Baba jya rastyavar mi jaat aahe, tithe tumhi mala kahi na kahi ritine guide karat aahat, mi swarthi nahi ahe, mi humble ahe, mi madat karto ahe, majhamadhye garva nahi ahe, mi 
 fugir nahi ahe, mi divasen divas swatahala changale banvat ahe, kahi divasanpashun mala khup changale vatat ahe, mala majha frequency la intercept karnari ek peacefull konitari bhetli ahe, tumhala mahit ahe, majhe intension changale ahe, je paap aaj paryant kele ahet, te sagle dhuvun takat ahe, kathin khup kahi hote, pan tumhi majhya sobat hota ani atahi ahet ani sadaiv shradhha asnar ahe, mahit ahe, ki sagle divas sarkhe nastat, pan divas kasahi aso, mi positive drustikon theun pudhe jaat ahe, aashirvad dya baba, tumcha kishor
+
+Baba thoda ghabrat ahe, gondhal ahe dokyamadhye, khup kahi ahe pudhe, mi sarva tumchyavar sodat ahe, ya condition madhye madat magat ahe, mi swarthi nahi ahe, mi khup gondhalelo ahe, Aashirvad dya,
