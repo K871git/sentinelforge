@@ -21,3 +21,5 @@ Baba thoda ghabrat ahe, gondhal ahe dokyamadhye, khup kahi ahe pudhe, mi sarva t
 
 Baba mala yogya disha dakhavlyabaddal aabhari ahe, tumhi mala pratyek veli disha dakhavli ahe, mi jasa ahe swtahala improve karat ahe, mala maaf kara mi veglya margala laglo, 
 punha ashi chuk honar nahi, mala he paap dhuvun takayche ahe, yamadhun mala khup kahi anubhavayla bhetle, sayyam, shanti, vicharpurvak nirnay ani barech kahi, kayamcha tumcha rahil, aashirvad dya Baba.
+
+ek Diwas ekhadi yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, aashirvad dya, Tumcha kishor,
