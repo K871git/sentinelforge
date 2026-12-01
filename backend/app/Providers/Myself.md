@@ -23,3 +23,6 @@ Baba mala yogya disha dakhavlyabaddal aabhari ahe, tumhi mala pratyek veli disha
 punha ashi chuk honar nahi, mala he paap dhuvun takayche ahe, yamadhun mala khup kahi anubhavayla bhetle, sayyam, shanti, vicharpurvak nirnay ani barech kahi, kayamcha tumcha rahil, aashirvad dya Baba.
 
 ek Diwas ekhadi yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, aashirvad dya, Tumcha kishor,
+
+Baba, mala maaf kara, tumhi mala khup changle margadarshan kele, mi khup havet challo hoto, ani majha ahankar khup vadhla hota, mi punha kadhi chuk karnar nahi, khup kahi shiknyas bhetle, 
+chuklo Deva, majhe intention te navte, maaf kara, punha ashi chuk honar nahi, Ashirvad dya, tumcha kishor
