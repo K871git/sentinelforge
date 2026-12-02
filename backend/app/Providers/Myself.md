@@ -26,3 +26,5 @@ ek Diwas ekhadi yeil majhashi frequency match karnari, jila mi samjel ani mala t
 
 Baba, mala maaf kara, tumhi mala khup changle margadarshan kele, mi khup havet challo hoto, ani majha ahankar khup vadhla hota, mi punha kadhi chuk karnar nahi, khup kahi shiknyas bhetle, 
 chuklo Deva, majhe intention te navte, maaf kara, punha ashi chuk honar nahi, Ashirvad dya, tumcha kishor
+
+Baba, tumhi mala madat karta, pratyek veli mala marg dakhavta, kahi vela mi asha condition madhye sapadto ki mahit nahi tyamadhun baher kase jau, pan tumhi kahi na kahi clue deta, aashirvad dya Baba
