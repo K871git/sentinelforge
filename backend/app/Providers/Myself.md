@@ -28,3 +28,5 @@ Baba, mala maaf kara, tumhi mala khup changle margadarshan kele, mi khup havet c
 chuklo Deva, majhe intention te navte, maaf kara, punha ashi chuk honar nahi, Ashirvad dya, tumcha kishor
 
 Baba, tumhi mala madat karta, pratyek veli mala marg dakhavta, kahi vela mi asha condition madhye sapadto ki mahit nahi tyamadhun baher kase jau, pan tumhi kahi na kahi clue deta, aashirvad dya Baba
+
+Baba, je kahi ahe te thik ahe, kastha ani mehanat gheto ahe, je lagel te karel pan ata mage hatnar nahi, mi swatahachya sobat ahe, kayam rahil ani man nehmi saaf thevel, baryach kalapashun negative energy majhya dokyamadhye hoti, ata ti mi halu halu nahishi karat ahe ani positive banat ahe, kadhi kadhi khup ekte vatte, majhya bhavala sambhala, topan khup ekta ahe, tyala bal dya, ajun khup motha dongar chadhaycha ahe, ani atta kuthe ek tekdi sar keli ahe, manamadhye jidda, chikati, dhairya, atmavishvas, ani shradhha ahe, prabal ichhashakti, durdamya atmavishvas, athak prayatna, sayyam, mehanat ya sarva gunani pudhe jaat ahe, Aashirvad dya Baba, tumcha kishor 
