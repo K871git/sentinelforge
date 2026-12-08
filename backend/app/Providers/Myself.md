@@ -22,11 +22,13 @@ Baba thoda ghabrat ahe, gondhal ahe dokyamadhye, khup kahi ahe pudhe, mi sarva t
 Baba mala yogya disha dakhavlyabaddal aabhari ahe, tumhi mala pratyek veli disha dakhavli ahe, mi jasa ahe swtahala improve karat ahe, mala maaf kara mi veglya margala laglo, 
 punha ashi chuk honar nahi, mala he paap dhuvun takayche ahe, yamadhun mala khup kahi anubhavayla bhetle, sayyam, shanti, vicharpurvak nirnay ani barech kahi, kayamcha tumcha rahil, aashirvad dya Baba.
 
-ek Diwas ekhadi yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, aashirvad dya, Tumcha kishor,
+ek Diwas yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, aashirvad dya, Tumcha kishor,
 
 Baba, mala maaf kara, tumhi mala khup changle margadarshan kele, mi khup havet challo hoto, ani majha ahankar khup vadhla hota, mi punha kadhi chuk karnar nahi, khup kahi shiknyas bhetle, 
 chuklo Deva, majhe intention te navte, maaf kara, punha ashi chuk honar nahi, Ashirvad dya, tumcha kishor
 
 Baba, tumhi mala madat karta, pratyek veli mala marg dakhavta, kahi vela mi asha condition madhye sapadto ki mahit nahi tyamadhun baher kase jau, pan tumhi kahi na kahi clue deta, aashirvad dya Baba
 
-Baba, je kahi ahe te thik ahe, kastha ani mehanat gheto ahe, je lagel te karel pan ata mage hatnar nahi, mi swatahachya sobat ahe, kayam rahil ani man nehmi saaf thevel, baryach kalapashun negative energy majhya dokyamadhye hoti, ata ti mi halu halu nahishi karat ahe ani positive banat ahe, kadhi kadhi khup ekte vatte, majhya bhavala sambhala, topan khup ekta ahe, tyala bal dya, ajun khup motha dongar chadhaycha ahe, ani atta kuthe ek tekdi sar keli ahe, manamadhye jidda, chikati, dhairya, atmavishvas, ani shradhha ahe, prabal ichhashakti, durdamya atmavishvas, athak prayatna, sayyam, mehanat ya sarva gunani pudhe jaat ahe, Aashirvad dya Baba, tumcha kishor 
+Baba, je kahi ahe te thik ahe, kastha ani mehanat gheto ahe, je lagel te karel pan ata mage hatnar nahi, mi swatahachya sobat ahe, kayam rahil ani man nehmi saaf thevel, baryach kalapashun negative energy majhya dokyamadhye hoti, ata ti mi halu halu nahishi karat ahe ani positive banat ahe, kadhi kadhi khup ekte vatte, majhya bhavala sambhala, topan khup ekta ahe, tyala bal dya, ajun khup motha dongar chadhaycha ahe, ani atta kuthe ek tekdi sar keli ahe, manamadhye jidda, chikati, dhairya, atmavishvas, ani shradhha ahe, prabal ichhashakti, durdamya atmavishvas, athak prayatna, sayyam, mehanat ya sarva gunani pudhe jaat ahe, Aashirvad dya Baba, tumcha kishor
+
+Baba, pratyek veli jevha gharchi aathvan yete, tevha tevha ek swapna majhya dolyasamor yete, tya swapnasathi divas ratra ek karun pudhe jaat ahe, lavkarach tyala purna karat ahe, ek ek gosta halu halu purna karat ahe, majha majhyavar vishwas ahe, Aashirvad dya baba, tumcha kishor
