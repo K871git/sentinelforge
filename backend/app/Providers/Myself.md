@@ -22,7 +22,7 @@ Baba thoda ghabrat ahe, gondhal ahe dokyamadhye, khup kahi ahe pudhe, mi sarva t
 Baba mala yogya disha dakhavlyabaddal aabhari ahe, tumhi mala pratyek veli disha dakhavli ahe, mi jasa ahe swtahala improve karat ahe, mala maaf kara mi veglya margala laglo, 
 punha ashi chuk honar nahi, mala he paap dhuvun takayche ahe, yamadhun mala khup kahi anubhavayla bhetle, sayyam, shanti, vicharpurvak nirnay ani barech kahi, kayamcha tumcha rahil, aashirvad dya Baba.
 
-ek Diwas yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, aashirvad dya, Tumcha kishor,
+ek Diwas yeil majhashi frequency match karnari, jila mi samjel ani mala ti samjel, Jichyasathi mi tayar hot ahe, aashirvad dya, Tumcha kishor,
 
 Baba, mala maaf kara, tumhi mala khup changle margadarshan kele, mi khup havet challo hoto, ani majha ahankar khup vadhla hota, mi punha kadhi chuk karnar nahi, khup kahi shiknyas bhetle, 
 chuklo Deva, majhe intention te navte, maaf kara, punha ashi chuk honar nahi, Ashirvad dya, tumcha kishor
@@ -34,3 +34,5 @@ Baba, je kahi ahe te thik ahe, kastha ani mehanat gheto ahe, je lagel te karel p
 Baba, pratyek veli jevha gharchi aathvan yete, tevha tevha ek swapna majhya dolyasamor yete, tya swapnasathi divas ratra ek karun pudhe jaat ahe, lavkarach tyala purna karat ahe, ek ek gosta halu halu purna karat ahe, majha majhyavar vishwas ahe, Aashirvad dya baba, tumcha kishor
 
 Baba, pudhacha pratyek paul vicharpurvak takat ahe, maaf kara mala, kahi vela majhyakadun chuka hotat, pan mi tya thik karat ahe, ani tyamadhun shikat ahe, punha ashi chuk karnar nahi, swatahala improve karat ahe, Aashirvad dya baba
+
+Baba, jeva jeva kahi vait manat yete tevha tumche smaran karat ahe, mi matlabi nahi, ani swarthi nahi, pudhil vatchal karat ahe, vicharpurvak jaat ahe, kahi vela chuk hote, pan mi tyamadhun shikat ahe, mi ghai karat nahi ahe, sayyam thevat ahe, ani pratyek veli tumhi marga dakhavla ahe, mi tyavar chalat ahe, mahit ahe marga khadtar ahe pan mi pudhe ek ek paul takat ahe, mi tumchyakade Aashirvad magat ahe, mi majhya dheyakade vatchal karat ahe, halu halu tithe pohochat ahe, Aashirvad dya Baba, Tumcha kishor
