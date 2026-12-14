@@ -1,0 +1,9 @@
+React, Node, postgresql= hiSwara
+React, Laravel, MySQL, preperation material added = Sentinel
+python, DSA concepts = FSD 
+js-react concepts = js-advance
+
+everything getting mixed so write down 
+Notes + development + Feature loading = project
+
+7 days 
