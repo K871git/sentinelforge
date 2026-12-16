@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(sed -i 's/SANCTUM_STATEFUL_DOMAINS=.*/SANCTUM_STATEFUL_DOMAINS=localhost:5173,127.0.0.1:5173/' .env)",
+      "Bash(sed -i 's/SESSION_DOMAIN=null/SESSION_DOMAIN=localhost/' .env)",
+      "Bash(echo \"FRONTEND_URL=http://localhost:5173\")"
+    ]
+  }
+}
