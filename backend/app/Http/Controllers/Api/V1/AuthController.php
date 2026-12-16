@@ -7,7 +7,7 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Services\AuthService;
-use AuthServiceInterface;
+use App\Contracts\AuthServiceInterface;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,12 +42,15 @@ class AuthController extends Controller
     public function login(LoginRequest $request)
     {
         try {
+            Log::info('login payload', $request->all());
             if (!$this->authService->login($request->validated())) {
                 return response()->json([
                     'status'  => false,
                     'message' => 'Invalid credentials.',
                 ], 401);
             }
+
+
 
             if ($request->hasSession()) {
                 $request->session()->regenerate();
