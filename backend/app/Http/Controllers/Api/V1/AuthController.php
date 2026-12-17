@@ -8,6 +8,7 @@ use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use App\Contracts\AuthServiceInterface;
+use App\Models\User;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -77,6 +78,7 @@ class AuthController extends Controller
     public function user()
     {
         try {
+            // return (new UserResource(User::find(1)));
             return (new UserResource(auth()->user()));
         } catch (Exception $e) {
             Log::error('Login error', [
