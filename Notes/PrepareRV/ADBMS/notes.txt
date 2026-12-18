@@ -1,0 +1,108 @@
+STATISTICS & PROBABILITY – QUICK REVISION NOTES
+1. MEASURES OF DISPERSION
+
+Range
+
+Difference between maximum and minimum values.
+Formula: Range = Maximum − Minimum.
+Simplest measure; affected by extreme values.
+
+Mean Deviation
+
+Average of absolute differences from the mean.
+Formula: MD = Σ|X − X̄| / N.
+Negative signs are ignored using absolute values.
+
+Variance
+
+Measures spread around the mean using squared differences.
+Formula: σ² = Σ(X − X̄)² / N.
+
+Standard Deviation
+
+Square root of variance.
+Formula: σ = √Variance.
+Higher SD means greater spread.
+
+Coefficient of Variation (CV)
+
+Compares relative variability between datasets.
+Formula: CV = (SD / Mean) × 100%.
+Higher CV = Higher relative variability.
+2. SKEWNESS & KURTOSIS
+
+Skewness
+
+Measures asymmetry of a distribution.
+Positive skew = Tail on right; Mean > Median > Mode (generally).
+Negative skew = Tail on left; Mean < Median < Mode (generally).
+Zero skew = Symmetrical distribution.
+
+Pearson's Skewness
+
+Formula 1: (Mean − Mode) / SD.
+Formula 2: 3(Mean − Median) / SD.
+
+Bowley's Skewness
+
+Formula: (Q3 + Q1 − 2Q2) / (Q3 − Q1).
+Uses quartiles; less affected by extreme values.
+
+Kurtosis
+
+Describes peakedness and tail heaviness relative to normal distribution.
+Leptokurtic: Kurtosis > 3 (more peaked, heavier tails).
+Mesokurtic: Kurtosis = 3 (normal distribution).
+Platykurtic: Kurtosis < 3 (flatter, lighter tails).
+3. PROBABILITY – CORE CONCEPTS
+
+Sample Space (S)
+
+Set of all possible outcomes.
+Example: Dice = {1, 2, 3, 4, 5, 6}.
+
+Event
+
+A subset of the sample space.
+Example: Even number on dice = {2, 4, 6}.
+
+Mutually Exclusive Events
+
+Events that cannot happen together.
+Formula: P(A ∩ B) = 0.
+Example: Head and Tail in one coin toss.
+4. PROBABILITY DEFINITIONS
+
+Classical Probability
+
+Based on equally likely outcomes.
+Formula: P(A) = Favourable Outcomes / Total Outcomes.
+
+Empirical Probability
+
+Based on actual experiments or observations.
+Formula: P(A) = Frequency of Event / Total Experiments.
+
+Axiomatic Probability
+
+Based on mathematical rules:
+P(S) = 1 (total probability is 1).
+P(A) ≥ 0 (probability cannot be negative).
+P(A ∪ B) = P(A) + P(B), when A and B are mutually exclusive.
+QUICK MEMORY TIPS
+Range = Max − Min.
+Mean Deviation = Absolute differences.
+Variance = Squared differences.
+SD = Square root of variance.
+CV = Relative variability.
+Positive skew = Right tail.
+Negative skew = Left tail.
+Leptokurtic = Peaked.
+Mesokurtic = Normal.
+Platykurtic = Flat.
+Sample Space = All outcomes.
+Event = Selected outcomes.
+Mutually Exclusive = Cannot happen together.
+Classical = Theoretical probability.
+Empirical = Experimental probability.
+Axiomatic = Mathematical rules.
