@@ -17,7 +17,7 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::post('/login',    [AuthController::class, 'login'])->middleware('throttle:login');
 
 // ─── Authenticated (session OR Bearer token) ─────────────────────────────────
-// Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:sanctum')->group(function () {
 
     // Auth
     Route::get('/user',    [AuthController::class, 'user']);
@@ -60,4 +60,4 @@ Route::post('/login',    [AuthController::class, 'login'])->middleware('throttle
     // Agent (register machine → get token, then ingest events with Bearer token)
     Route::post('/agent/register',    [AgentController::class, 'register']);
     Route::post('/agent/events/bulk', [AgentController::class, 'ingest']);
-// });
+});

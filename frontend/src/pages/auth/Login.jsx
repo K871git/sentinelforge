@@ -14,10 +14,11 @@ export default function Login() {
   const { login }  = useAuth()
   const navigate   = useNavigate()
   const { theme, toggle } = useTheme()
-  const [email, setEmail]       = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError]       = useState('')
-  const [loading, setLoading]   = useState(false)
+  const [email, setEmail]           = useState('')
+  const [password, setPassword]     = useState('')
+  const [showPassword, setShowPass] = useState(false)
+  const [error, setError]           = useState('')
+  const [loading, setLoading]       = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -147,13 +148,21 @@ export default function Login() {
                 <label className="form-label">Password</label>
                 <div className="form-input-wrap">
                   <input
-                    type="password" value={password}
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••"
                     required autoComplete="current-password"
                     className="form-input"
                   />
-                  <span className="form-input-icon">🔒</span>
+                  <button
+                    type="button"
+                    className="form-input-toggle"
+                    onClick={() => setShowPass(v => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? '🙈' : '👁'}
+                  </button>
                 </div>
               </div>
             </div>
