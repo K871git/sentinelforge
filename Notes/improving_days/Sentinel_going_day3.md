@@ -1,1483 +1,854 @@
-# SentinelForge — Day 3: MVP Final Sprint
-**Date:** Monday  
-**Goal:** MVP complete — Incident detail + Audit trail + Vulnerabilities + Checklist + Agent ingest endpoint + Full end-to-end test  
-**Assumes:** Day 1 (APIs + React auth) + Day 2 (Observers + Dashboard + Events + Incidents + AI) all done
+# SentinelForge — Day 3: Accurate Current State + What's Left
+**Last Updated:** December 2026  
+**Status:** MVP backend complete. Frontend 60% done — 4 pages missing.  
+**Branch:** `task/backend` (active)
 
 ---
 
-## Day 3 Snapshot — What You're Finishing Today
+## True Project Snapshot — What Actually Exists
 
 ```
-DAY 1 ✓  SecurityEvents API | Incidents API | Investigations API | Auth | React base
-DAY 2 ✓  AuditLog + Observers | Dashboard | SecurityEvents page | Incidents page | AI Analysis
-DAY 3 →  Finish this:
-         BACKEND                              FRONTEND
-         ─────────────────────────────        ──────────────────────────────────
-         Vulnerability model + GET API        Fix bugs from Day 1 & 2
-         SecurityChecklist model + GET API    Incident Detail page (full view)
-         AuditLog API (read-only trail)       AuditLogs page (chain of custody)
-         Agent register + bulk ingest         Vulnerabilities page
-         Complete routes/api.php              Checklist page
-                                              Update Sidebar + App.jsx
-                                              End-to-end test
-                                              Phase 2 plan
-```
+BACKEND — FULLY BUILT
+─────────────────────────────────────────────────────────────
+  Auth (Sanctum SPA + Bearer tokens)        ✓ complete
+  Service layer pattern (8 services)        ✓ complete — Day 3 original missed this
+  Form Request validation (7 classes)       ✓ complete — not inline controller validation
+  Security Events API + Observer            ✓ complete
+  Incidents API + Observer                  ✓ complete
+  Investigations API (nested routes)        ✓ complete
+  AI Analysis API + Queue Job               ✓ complete (bug: hardcoded user_id=1)
+  Audit Logs API (read-only)                ✓ complete
+  Vulnerabilities API (read-only)           ✓ complete
+  Security Checklist API (read-only)        ✓ complete
+  Agent register + bulk ingest              ✓ complete
+  Roles/Permissions schema (4 tables)       ✓ migrations done — NOT enforced in controllers yet
+  Labs table (training scenarios)           ✓ migration done — no controller/seeder logic yet
+  AutomationRuns table                      ✓ migration done — no controller yet
+  Reports table                             ✓ migration done — no controller yet
+  19 migrations, 14 seeders                 ✓ all wired in DatabaseSeeder
 
-After today: a working, login-protected, data-driven security dashboard. Ready to demo to a customer.
+FRONTEND — PARTIALLY BUILT
+─────────────────────────────────────────────────────────────
+  Auth (Login + Register)                   ✓ complete (glassmorphic design)
+  AuthContext + Axios config                ✓ complete
+  Layout (Sidebar + Topbar)                 ✓ complete (collapsible, theme toggle)
+  ThreatDrawer component                    ✓ complete (MITRE inference, portal, animation)
+  Dashboard (14 metrics, 6 charts)          ✓ complete (681 lines)
+  SecurityEvents page                       ✓ complete (table + severity filter)
+  Incidents page (list + create + actions)  ✓ complete
+  AI Analysis page                          ✓ complete (submit + poll + history)
+  ProtectedRoute, SeverityBadge             ✓ complete
+  useTheme hook + usePolling hook           ✓ complete
+  ─────────────────────────────────
+  IncidentDetail page (/incidents/:id)      ✗ MISSING
+  AuditLogs page (/audit-logs)              ✗ MISSING
+  Vulnerabilities page (/vulnerabilities)   ✗ MISSING
+  Checklist page (/checklist)               ✗ MISSING
+  Sidebar: 3 nav links missing              ✗ Only has 4 (needs Vulns + Checklist + Audit)
+  App.jsx: 4 routes missing                 ✗ No /incidents/:id, /vulnerabilities, etc.
+```
 
 ---
 
-## Concepts for Day 3
+## Real Architecture — Not What Day 3 Originally Said
 
-### 1. Sanctum Dual Auth — Session vs API Token
+The original Day 3 doc showed controllers calling models directly. That is WRONG for this codebase.
 
-Day 1-2 dashboard uses **session auth** (cookie). The agent exe cannot use cookies — it has no browser.
+### Actual Pattern: Controller → Service → Model
 
 ```
-DASHBOARD (React):                     AGENT EXE (runs on each PC):
-  GET /sanctum/csrf-cookie               No browser, no session
-  POST /api/login                        Uses Bearer token instead
-  → Session cookie set                   
-  → All requests send cookie             Authorization: Bearer eyJ0...
-  → Sanctum reads session                → Sanctum reads token
-  → auth()->user() ✓                     → auth()->user() ✓
-  
-Same middleware: auth:sanctum handles BOTH transparently.
-Session cookie check → if none, Bearer token check → if neither → 401.
+HTTP Request
+     ↓
+FormRequest (validates input — 422 on fail)
+     ↓
+Controller (thin — just calls service, returns Resource)
+     ↓
+Service (business logic — generates incident numbers, scopes queries, etc.)
+     ↓
+Model / Eloquent (DB queries)
+     ↓
+Resource (transforms output — strips internals, formats dates)
+     ↓
+JSON Response
 ```
 
-**How agent token is created:**
+**Example — Creating an Incident:**
+
 ```php
-// Admin registers each PC agent → gets a token
-$user = User::where('email', 'admin@sentinel.dev')->first();
-$token = $user->createToken('CLASSROOM-PC-07');
-// token->plainTextToken = "1|abc123..." → stored on agent machine
-```
-
-This is Sanctum Personal Access Tokens — built in, no extra package.
-
----
-
-### 2. Bulk Insert for Performance
-
-Agent sends 100 events every 30 seconds. Never insert them one by one.
-
-```php
-// BAD — 100 queries for 100 events
-foreach ($events as $event) {
-    SecurityEvent::create($event);  // 1 query each = N queries total
+// IncidentController.php — thin, no logic
+public function store(IncidentRequest $request): JsonResponse
+{
+    $incident = $this->incidentService->create($request->validated());
+    return response()->json(['status' => true, 'data' => new IncidentResource($incident)], 201);
 }
 
-// GOOD — 1 query for 100 events
-SecurityEvent::insert($events);    // bulk insert = 1 query
+// IncidentService.php — business logic lives here
+public function create(array $data): Incident
+{
+    $data['reported_by']      = auth()->id();
+    $data['incident_number']  = $this->generateIncidentNumber(); // INC-00001 format
+    return Incident::create($data);
+}
 
-// BUT: insert() bypasses model events (observers won't fire)
-// For MVP this is fine — audit log the ingest action itself, not each event
-// Phase 2: use upsert() or chunk insert with observer awareness
+private function generateIncidentNumber(): string
+{
+    $latest = Incident::max('id') ?? 0;
+    return 'INC-' . str_pad($latest + 1, 5, '0', STR_PAD_LEFT);
+}
+```
+
+**Why services?**  
+- Controllers stay thin — 1 responsibility: receive HTTP input, return HTTP output  
+- Services are testable without HTTP context  
+- Same service can be called from a console command, a job, or an API endpoint  
+- When logic grows complex (AI analysis = create record + dispatch job + scope to user), it lives in one place
+
+---
+
+## Database Schema — Full 15-Table Reality
+
+```sql
+-- Auth
+users                    id, name, email, password, is_active, last_login_at
+roles                    id, name, slug, description
+permissions              id, name, slug, description
+role_user                user_id, role_id                    (pivot)
+permission_role          role_id, permission_id              (pivot)
+
+-- Core Security
+security_events          id, user_id, event_type, severity, source, action,
+                         description, ip_address, user_agent, metadata(json),
+                         occured_at                          ← typo: single 'r'
+incidents                id, incident_number(unique), title, description,
+                         severity, status, security_event_id, reported_by,
+                         assigned_to, detected_at, resolved_at
+incident_investigations  id, incident_id, investigator_id, activity_type,
+                         notes, findings, status
+
+-- Intelligence & Analysis
+ai_analyses              id, user_id, security_event_id, incident_id,
+                         analysis_type, model_name, status, input(json),
+                         result(json), error_message, started_at, completed_at
+vulnerabilities          id, cve_id(unique), title, description, severity,
+                         cvss_score, affected_product, affected_version,
+                         remediation, references(json), published_at
+security_checklists      id, checklist_key(unique), category, title,
+                         description, guidance, severity, is_active, sort_order
+audit_logs               id, user_id, action, auditable_type, auditable_id,
+                         old_values(json), new_values(json), ip_address,
+                         user_agent, created_at              ← no updated_at
+
+-- Phase 2 (schema exists, no frontend yet)
+labs                     id, lab_key, title, description, category, difficulty,
+                         instructions, configuration(json), is_active, created_by
+automation_runs          id, user_id, lab_id, operation, status,
+                         input(json), result(json), error_message, started_at, completed_at
+reports                  id (migration exists, schema not read)
+
+-- Laravel internals
+cache / jobs / personal_access_tokens
 ```
 
 ---
 
-### 3. React Router `useParams` — Reading URL Parameters
+## Known Bug: AiAnalysisController Hardcoded user_id
 
-For `/incidents/3` — how React gets the `3`:
+```php
+// CURRENT BUG in AiAnalysisController.php
+public function index(Request $request)
+{
+    return $this->aiAnalysisService->index($request, 1); // ← hardcoded user_id=1 !
+}
 
+public function show($id)
+{
+    return $this->aiAnalysisService->show($id, 1); // ← same bug
+}
+
+// FIX — replace 1 with auth()->id()
+public function index(Request $request)
+{
+    return $this->aiAnalysisService->index($request, auth()->id());
+}
+
+public function show($id)
+{
+    return $this->aiAnalysisService->show($id, auth()->id());
+}
+```
+
+This means analyst@sentinel.dev and viewer@sentinel.dev both see admin's analyses. Fix before demo.
+
+---
+
+## AiAnalysis — Actual Request Shape
+
+The original Day 3 doc showed wrong payload structure. The actual `AiAnalysisRequest` requires:
+
+```php
+// WRONG (what Day 3 originally said):
+{ "prompt": "What is this event?" }
+
+// CORRECT (what AiAnalysisRequest actually validates):
+{
+    "analysis_type": "threat_analysis",   // required, max 100
+    "input": {
+        "prompt": "What MITRE technique does this event map to?"  // required, min 10 chars
+    },
+    "security_event_id": 3,   // nullable, must exist in security_events
+    "incident_id": null        // nullable, must exist in incidents
+}
+```
+
+The `input` field is a JSON object with `prompt` inside it — not a top-level `prompt` field.
+
+---
+
+## AiAnalysis Result — Where the Output Lives
+
+```php
+// AiAnalysis DB columns:
+input  = { "prompt": "What is..." }   // what was asked
+result = { "text": "This is T1110..." } // what Ollama returned — stored as JSON object
+
+// In AiAnalysisResource — how it's returned to frontend:
+'result_text' => $this->result['text'] ?? null
+// OR if result is null: 'result_text' => null
+```
+
+When reading `analysis.result_text` in JSX — that's a computed field from Resource, not a raw DB column.
+
+---
+
+## What ThreatDrawer Already Does (Don't Rebuild It)
+
+`frontend/src/components/ThreatDrawer.jsx` is fully built. It handles all 3 types:
+
+```
+type="event"    → shows: severity, source host, IP, inferred MITRE techniques, timeline
+type="incident" → shows: severity, description, IOCs, inferred MITRE, status timeline
+type="analysis" → shows: AI result text (or pending/failed message), status timeline
+```
+
+MITRE inference is client-side from `event_type` + keyword matching in title/description.  
+No backend call needed — it runs on data already loaded.
+
+**How it's used:**
 ```jsx
-import { useParams } from 'react-router-dom'
-
-export default function IncidentDetail() {
-  const { id } = useParams()   // id = "3" (string — parseInt if needed)
-  // Now fetch: GET /api/incidents/3
-}
-```
-
-Route must be defined as: `<Route path="/incidents/:id" element={...} />`
-
----
-
-### 4. MVP Gate — What Makes This "Shippable"
-
-An MVP is not perfect. It is the minimum product that proves value.
-
-```
-SentinelForge MVP Gate:
-  ✓ Admin can log in securely
-  ✓ Dashboard shows live event and incident counts
-  ✓ Security events visible (even if from seed data for now)
-  ✓ Incidents can be created, investigated, resolved
-  ✓ AI can analyze any security event or incident
-  ✓ Audit trail proves nothing was tampered with
-  ✓ Known vulnerabilities visible to admin
-  ✓ Security hardening checklist visible
-  ✓ Agent endpoint ready to receive real data from client exe
-  
-NOT required for MVP:
-  × Real-time WebSocket push
-  × Automated detection rules engine
-  × Multi-tenancy
-  × PDF report generation
-  × Email alerts
-  
-These are Phase 2.
-```
-
----
-
----
-
-# BACKEND — DAY 3
-
----
-
-## Backend 1 — Vulnerability Model
-
-**File:** `backend/app/Models/Vulnerability.php`
-
-```php
-<?php
-
-namespace App\Models;
-
-use Illuminate\Database\Eloquent\Model;
-
-class Vulnerability extends Model
-{
-    protected $fillable = [
-        'cve_id',
-        'title',
-        'description',
-        'severity',
-        'cvss_score',
-        'affected_product',
-        'affected_version',
-        'remediation',
-        'references',
-        'published_at',
-    ];
-
-    protected function casts(): array
-    {
-        return [
-            'references'   => 'array',
-            'published_at' => 'datetime',
-            'cvss_score'   => 'float',
-        ];
-    }
-}
-```
-
-**File:** `backend/app/Http/Resources/VulnerabilityResource.php`
-
-```php
-<?php
-
-namespace App\Http\Resources;
-
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
-
-class VulnerabilityResource extends JsonResource
-{
-    public function toArray(Request $request): array
-    {
-        return [
-            'id'               => $this->id,
-            'cve_id'           => $this->cve_id,
-            'title'            => $this->title,
-            'description'      => $this->description,
-            'severity'         => $this->severity,
-            'cvss_score'       => $this->cvss_score,
-            'affected_product' => $this->affected_product,
-            'affected_version' => $this->affected_version,
-            'remediation'      => $this->remediation,
-            'references'       => $this->references,
-            'published_at'     => $this->published_at?->toDateString(),
-        ];
-    }
-}
-```
-
-**File:** `backend/app/Http/Controllers/Api/V1/VulnerabilityController.php`
-
-```php
-<?php
-
-namespace App\Http\Controllers\Api\V1;
-
-use App\Http\Controllers\Controller;
-use App\Http\Resources\VulnerabilityResource;
-use App\Models\Vulnerability;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-
-class VulnerabilityController extends Controller
-{
-    public function index(Request $request): AnonymousResourceCollection
-    {
-        $vulns = Vulnerability::query()
-            ->when($request->severity, fn($q, $v) => $q->where('severity', $v))
-            ->orderByDesc('cvss_score')
-            ->paginate(15);
-
-        return VulnerabilityResource::collection($vulns);
-    }
-
-    public function show(Vulnerability $vulnerability): JsonResponse
-    {
-        return response()->json([
-            'status' => true,
-            'data'   => new VulnerabilityResource($vulnerability),
-        ]);
-    }
-}
-```
-
----
-
-## Backend 2 — SecurityChecklist Model
-
-**File:** `backend/app/Models/SecurityChecklist.php`
-
-```php
-<?php
-
-namespace App\Models;
-
-use Illuminate\Database\Eloquent\Model;
-
-class SecurityChecklist extends Model
-{
-    protected $fillable = [
-        'checklist_key',
-        'category',
-        'title',
-        'description',
-        'guidance',
-        'severity',
-        'is_active',
-        'sort_order',
-    ];
-
-    protected function casts(): array
-    {
-        return [
-            'is_active'  => 'boolean',
-            'sort_order' => 'integer',
-        ];
-    }
-}
-```
-
-**File:** `backend/app/Http/Resources/SecurityChecklistResource.php`
-
-```php
-<?php
-
-namespace App\Http\Resources;
-
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
-
-class SecurityChecklistResource extends JsonResource
-{
-    public function toArray(Request $request): array
-    {
-        return [
-            'id'            => $this->id,
-            'checklist_key' => $this->checklist_key,
-            'category'      => $this->category,
-            'title'         => $this->title,
-            'description'   => $this->description,
-            'guidance'      => $this->guidance,
-            'severity'      => $this->severity,
-            'is_active'     => $this->is_active,
-            'sort_order'    => $this->sort_order,
-        ];
-    }
-}
-```
-
-**File:** `backend/app/Http/Controllers/Api/V1/SecurityChecklistController.php`
-
-```php
-<?php
-
-namespace App\Http\Controllers\Api\V1;
-
-use App\Http\Controllers\Controller;
-use App\Http\Resources\SecurityChecklistResource;
-use App\Models\SecurityChecklist;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-
-class SecurityChecklistController extends Controller
-{
-    public function index(): AnonymousResourceCollection
-    {
-        $items = SecurityChecklist::where('is_active', true)
-            ->orderBy('sort_order')
-            ->get();
-
-        return SecurityChecklistResource::collection($items);
-    }
-}
-```
-
-> **Why no pagination on checklist?** It has exactly 10 items — always a fixed small list. `get()` is fine.  
-> Pagination overhead (meta, links) is unnecessary for 10 records.
-
----
-
-## Backend 3 — AuditLog API (Read-Only Trail)
-
-**File:** `backend/app/Http/Resources/AuditLogResource.php`
-
-```php
-<?php
-
-namespace App\Http\Resources;
-
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
-
-class AuditLogResource extends JsonResource
-{
-    public function toArray(Request $request): array
-    {
-        // Strip namespace from model class — "App\Models\SecurityEvent" → "SecurityEvent"
-        $modelName = $this->auditable_type
-            ? class_basename($this->auditable_type)
-            : null;
-
-        return [
-            'id'             => $this->id,
-            'user'           => $this->user?->name ?? 'System',
-            'action'         => $this->action,
-            'model'          => $modelName,
-            'model_id'       => $this->auditable_id,
-            'old_values'     => $this->old_values,
-            'new_values'     => $this->new_values,
-            'ip_address'     => $this->ip_address,
-            'created_at'     => $this->created_at?->toISOString(),
-        ];
-    }
-}
-```
-
-**File:** `backend/app/Http/Controllers/Api/V1/AuditLogController.php`
-
-```php
-<?php
-
-namespace App\Http\Controllers\Api\V1;
-
-use App\Http\Controllers\Controller;
-use App\Http\Resources\AuditLogResource;
-use App\Models\AuditLog;
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-
-class AuditLogController extends Controller
-{
-    public function index(Request $request): AnonymousResourceCollection
-    {
-        $logs = AuditLog::with('user')
-            ->when($request->action, fn($q, $v) => $q->where('action', $v))
-            ->when($request->model, fn($q, $v) => $q->where('auditable_type', 'like', "%{$v}%"))
-            ->orderByDesc('created_at')
-            ->paginate(20);
-
-        return AuditLogResource::collection($logs);
-    }
-}
-```
-
-> **Why `class_basename()` in Resource?**  
-> `auditable_type` stores the full class path: `App\Models\SecurityEvent`.  
-> On the UI you show just `SecurityEvent` — `class_basename()` strips everything before the last `\`.
-
----
-
-## Backend 4 — Agent Registration + Bulk Event Ingest
-
-This is the most important backend addition for Day 3. The client exe will call these endpoints.
-
-**File:** `backend/app/Http/Controllers/Api/V1/AgentController.php`
-
-```php
-<?php
-
-namespace App\Http\Controllers\Api\V1;
-
-use App\Http\Controllers\Controller;
-use App\Models\SecurityEvent;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-
-class AgentController extends Controller
-{
-    /**
-     * Register a new agent machine and issue a Sanctum API token.
-     * Called ONCE during agent installation by the admin.
-     */
-    public function register(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'machine_name' => ['required', 'string', 'max:100'],
-            'machine_ip'   => ['required', 'ip'],
-        ]);
-
-        // Token name encodes the machine — easy to identify and revoke
-        $tokenName = "agent:{$validated['machine_name']}:{$validated['machine_ip']}";
-
-        // Revoke any existing token for this machine (re-registration)
-        $request->user()->tokens()->where('name', $tokenName)->delete();
-
-        $token = $request->user()->createToken($tokenName);
-
-        Log::info('[Agent] Registered', [
-            'machine_name' => $validated['machine_name'],
-            'machine_ip'   => $validated['machine_ip'],
-            'user_id'      => $request->user()->id,
-        ]);
-
-        return response()->json([
-            'status'       => true,
-            'message'      => 'Agent registered. Store this token securely — it will not be shown again.',
-            'token'        => $token->plainTextToken,
-            'machine_name' => $validated['machine_name'],
-        ], 201);
-    }
-
-    /**
-     * Receive a batch of security events from an agent machine.
-     * Called every 30 seconds by the agent exe.
-     */
-    public function ingest(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'events'                  => ['required', 'array', 'min:1', 'max:500'],
-            'events.*.event_type'     => ['required', 'string', 'max:100'],
-            'events.*.severity'       => ['required', 'string', 'in:low,medium,high,critical'],
-            'events.*.source'         => ['required', 'string', 'max:100'],
-            'events.*.action'         => ['required', 'string', 'max:150'],
-            'events.*.description'    => ['nullable', 'string'],
-            'events.*.ip_address'     => ['nullable', 'ip'],
-            'events.*.metadata'       => ['nullable', 'array'],
-            'events.*.occured_at'     => ['required', 'date'],
-        ]);
-
-        $userId = $request->user()->id;
-        $now    = now();
-
-        // Prepare rows for bulk insert — attach user_id and timestamps
-        $rows = array_map(function ($event) use ($userId, $now) {
-            return array_merge($event, [
-                'user_id'    => $userId,
-                'metadata'   => isset($event['metadata']) ? json_encode($event['metadata']) : null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        }, $validated['events']);
-
-        // Bulk insert — one query for all events (fast, no N+1)
-        DB::table('security_events')->insert($rows);
-
-        $count = count($rows);
-
-        Log::info('[Agent] Events ingested', [
-            'count'   => $count,
-            'user_id' => $userId,
-        ]);
-
-        return response()->json([
-            'status'  => true,
-            'created' => $count,
-            'message' => "{$count} events ingested.",
-        ]);
-    }
-}
-```
-
-> **Why `DB::table()->insert()` and not `SecurityEvent::insert()`?**  
-> `DB::table()` bypasses Eloquent entirely — no observers fire, no model events.  
-> This is intentional. We don't want 100 audit log entries for 100 agent events on every batch.  
-> The agent ingest itself is the audit event — log it once, not per row.
->
-> **Why max 500 events per batch?**  
-> Prevents a single request from overwhelming the DB. 500 events × ~1KB = 500KB payload max.  
-> At 30-second intervals, 500 events/batch = 1000 events/minute per machine — way more than a machine generates.
-
----
-
-## Backend 5 — Complete routes/api.php
-
-Replace the entire file. This is the definitive MVP routes:
-
-**File:** `backend/routes/api.php`
-
-```php
-<?php
-
-use App\Http\Controllers\Api\V1\AgentController;
-use App\Http\Controllers\Api\V1\AiAnalysisController;
-use App\Http\Controllers\Api\V1\AuditLogController;
-use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\DashboardController;
-use App\Http\Controllers\Api\V1\IncidentController;
-use App\Http\Controllers\Api\V1\InvestigationController;
-use App\Http\Controllers\Api\V1\SecurityChecklistController;
-use App\Http\Controllers\Api\V1\SecurityEventController;
-use App\Http\Controllers\Api\V1\VulnerabilityController;
-use Illuminate\Support\Facades\Route;
-
-// ─── Public ─────────────────────────────────────────────────────────────────
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
-Route::post('/login',    [AuthController::class, 'login'])->middleware('throttle:login');
-
-// ─── Authenticated (session OR Bearer token) ─────────────────────────────────
-Route::middleware('auth:sanctum')->group(function () {
-
-    // Auth
-    Route::get('/user',    [AuthController::class, 'user']);
-    Route::post('/logout', [AuthController::class, 'logout']);
-
-    // Dashboard
-    Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
-
-    // Security Events
-    Route::get('/security-events',      [SecurityEventController::class, 'index']);
-    Route::post('/security-events',     [SecurityEventController::class, 'store']);
-    Route::get('/security-events/{id}', [SecurityEventController::class, 'show']);
-
-    // Incidents
-    Route::get('/incidents',            [IncidentController::class, 'index']);
-    Route::post('/incidents',           [IncidentController::class, 'store']);
-    Route::get('/incidents/{incident}', [IncidentController::class, 'show']);
-    Route::put('/incidents/{incident}', [IncidentController::class, 'update']);
-
-    // Investigations (nested under incident)
-    Route::get('/incidents/{incident}/investigations',  [InvestigationController::class, 'index']);
-    Route::post('/incidents/{incident}/investigations', [InvestigationController::class, 'store']);
-    Route::get('/investigations/{id}',                 [InvestigationController::class, 'show']);
-
-    // AI Analyses
-    Route::get('/ai-analyses',      [AiAnalysisController::class, 'index']);
-    Route::post('/ai-analyses',     [AiAnalysisController::class, 'store']);
-    Route::get('/ai-analyses/{id}', [AiAnalysisController::class, 'show']);
-
-    // Audit Logs (read-only)
-    Route::get('/audit-logs', [AuditLogController::class, 'index']);
-
-    // Vulnerabilities (read-only for MVP)
-    Route::get('/vulnerabilities',                       [VulnerabilityController::class, 'index']);
-    Route::get('/vulnerabilities/{vulnerability}',       [VulnerabilityController::class, 'show']);
-
-    // Security Checklist (read-only for MVP)
-    Route::get('/checklists', [SecurityChecklistController::class, 'index']);
-
-    // Agent (admin registers machines + machines ingest events)
-    Route::post('/agent/register',      [AgentController::class, 'register']);
-    Route::post('/agent/events/bulk',   [AgentController::class, 'ingest']);
-});
-```
-
----
-
-## Backend 6 — Artisan Commands for Day 3
-
-```bash
-# Create models
-php artisan make:model Vulnerability
-php artisan make:model SecurityChecklist
-
-# Create resources
-php artisan make:resource VulnerabilityResource
-php artisan make:resource SecurityChecklistResource
-php artisan make:resource AuditLogResource
-
-# Create controllers
-php artisan make:controller Api/V1/VulnerabilityController
-php artisan make:controller Api/V1/SecurityChecklistController
-php artisan make:controller Api/V1/AuditLogController
-php artisan make:controller Api/V1/AgentController
-
-# Run all tests (should all pass)
-php artisan test
-
-# Seed fresh (all 13 seeders)
-php artisan migrate:fresh --seed
-
-# Verify agent endpoint works (after server started)
-# Step 1: login to get session
-# Step 2: POST /api/agent/register { machine_name: "PC-01", machine_ip: "192.168.1.1" }
-# Step 3: Copy the token
-# Step 4: POST /api/agent/events/bulk with Bearer token (no cookie needed)
-```
-
----
-
-## Backend 7 — Backend MVP Verification
-
-```bash
-# Start all services
-php artisan serve --port=8000
-php artisan queue:work         # for AI jobs
-ollama serve                   # for AI analysis
-
-# Then verify these 10 endpoints return 200:
-GET  /api/dashboard/stats        → 6 stats cards data
-GET  /api/security-events        → 17 seeded events, paginated
-GET  /api/incidents              → 5 seeded incidents
-GET  /api/incidents/2            → Full incident with investigations loaded
-GET  /api/incidents/2/investigations → 2 investigation notes
-GET  /api/ai-analyses            → 4 seeded analyses
-GET  /api/audit-logs             → 8 audit log entries
-GET  /api/vulnerabilities        → 6 CVEs ordered by cvss_score desc
-GET  /api/checklists             → 10 checklist items ordered by sort_order
-
-POST /api/agent/register         → token returned
-POST /api/agent/events/bulk      → { created: N } with Bearer token
-```
-
----
-
----
-
-# FRONTEND — DAY 3
-
----
-
-## New Files + Changes
-
-```
-frontend/src/
-├── components/
-│   ├── Layout.jsx          ← EXISTS Day 2
-│   ├── Sidebar.jsx         ← UPDATE — add new nav links + fix async logout
-│   ├── SeverityBadge.jsx   ← EXISTS Day 2
-│   └── Toast.jsx           ← NEW — simple notification
-├── hooks/
-│   └── usePolling.js       ← EXISTS Day 2
-├── pages/
-│   ├── Dashboard.jsx        ← EXISTS Day 2
-│   ├── SecurityEvents.jsx   ← EXISTS Day 2
-│   ├── Incidents.jsx        ← EXISTS Day 2
-│   ├── AiAnalysis.jsx       ← EXISTS Day 2
-│   ├── IncidentDetail.jsx   ← NEW — full incident view + investigations
-│   ├── AuditLogs.jsx        ← NEW — immutable trail viewer
-│   ├── Vulnerabilities.jsx  ← NEW — CVE list
-│   └── Checklist.jsx        ← NEW — security hardening list
-└── App.jsx                  ← UPDATE — add all new routes
-```
-
----
-
-## Fix 1 — Sidebar: Async Logout + New Nav Links
-
-**File:** `frontend/src/components/Sidebar.jsx`
-
-```jsx
-import { NavLink } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-
-const links = [
-  { to: '/dashboard',       label: 'Dashboard',         icon: '□' },
-  { to: '/security-events', label: 'Security Events',   icon: '⚡' },
-  { to: '/incidents',       label: 'Incidents',          icon: '🚨' },
-  { to: '/vulnerabilities', label: 'Vulnerabilities',   icon: '🛡' },
-  { to: '/checklist',       label: 'Checklist',          icon: '✓' },
-  { to: '/ai-analysis',     label: 'AI Analysis',       icon: '◈' },
-  { to: '/audit-logs',      label: 'Audit Trail',       icon: '◎' },
-]
-
-export default function Sidebar() {
-  const { user, logout } = useAuth()
-
-  // FIX: logout is async — must await it, then it sets user to null
-  const handleLogout = async () => {
-    await logout()
-  }
-
-  return (
-    <div style={{
-      width: 230,
-      minHeight: '100vh',
-      background: '#1e293b',
-      color: '#e2e8f0',
-      display: 'flex',
-      flexDirection: 'column',
-      padding: '24px 0',
-      flexShrink: 0,
-    }}>
-      <div style={{ padding: '0 20px 24px', borderBottom: '1px solid #334155' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: '#ef4444', fontSize: 18 }}>◈</span>
-          <h2 style={{ color: '#38bdf8', margin: 0, fontSize: 17 }}>SentinelForge</h2>
-        </div>
-        <p style={{ color: '#94a3b8', fontSize: 12, margin: '6px 0 0' }}>
-          {user?.name}
-        </p>
-        <p style={{ color: '#475569', fontSize: 11, margin: '2px 0 0' }}>
-          {user?.email}
-        </p>
-      </div>
-
-      <nav style={{ flex: 1, padding: '12px 0' }}>
-        {links.map(link => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            style={({ isActive }) => ({
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '10px 20px',
-              color: isActive ? '#38bdf8' : '#94a3b8',
-              background: isActive ? '#0f172a' : 'transparent',
-              textDecoration: 'none',
-              fontSize: 13,
-              borderLeft: isActive ? '3px solid #38bdf8' : '3px solid transparent',
-              transition: 'all 0.15s',
-            })}
-          >
-            <span style={{ fontSize: 14 }}>{link.icon}</span>
-            {link.label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div style={{ padding: '16px 20px', borderTop: '1px solid #334155' }}>
-        <button
-          onClick={handleLogout}
-          style={{
-            width: '100%',
-            padding: '8px',
-            background: '#7f1d1d',
-            color: '#fca5a5',
-            border: '1px solid #991b1b',
-            borderRadius: 6,
-            cursor: 'pointer',
-            fontSize: 13,
-          }}
-        >
-          Logout
-        </button>
-      </div>
-    </div>
-  )
-}
-```
-
----
-
-## Fix 2 — App.jsx: Remove `require`, Add All Routes
-
-**File:** `frontend/src/App.jsx`
-
-```jsx
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
-import ProtectedRoute from './components/ProtectedRoute'
-
-import Login           from './pages/Login'
-import Register        from './pages/Register'
-import Dashboard       from './pages/Dashboard'
-import SecurityEvents  from './pages/SecurityEvents'
-import Incidents       from './pages/Incidents'
-import IncidentDetail  from './pages/IncidentDetail'
-import AiAnalysis      from './pages/AiAnalysis'
-import AuditLogs       from './pages/AuditLogs'
-import Vulnerabilities from './pages/Vulnerabilities'
-import Checklist       from './pages/Checklist'
-
-function P({ children }) {
-  return <ProtectedRoute>{children}</ProtectedRoute>
-}
-
-export default function App() {
-  return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          {/* Public */}
-          <Route path="/login"    element={<Login />} />
-          <Route path="/register" element={<Register />} />
-
-          {/* Protected */}
-          <Route path="/dashboard"          element={<P><Dashboard /></P>} />
-          <Route path="/security-events"    element={<P><SecurityEvents /></P>} />
-          <Route path="/incidents"          element={<P><Incidents /></P>} />
-          <Route path="/incidents/:id"      element={<P><IncidentDetail /></P>} />
-          <Route path="/vulnerabilities"    element={<P><Vulnerabilities /></P>} />
-          <Route path="/checklist"          element={<P><Checklist /></P>} />
-          <Route path="/ai-analysis"        element={<P><AiAnalysis /></P>} />
-          <Route path="/audit-logs"         element={<P><AuditLogs /></P>} />
-
-          {/* Catch-all */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
-  )
-}
-```
-
----
-
-## Frontend 1 — Toast Component (Simple Notifications)
-
-**File:** `frontend/src/components/Toast.jsx`
-
-```jsx
-import { useEffect } from 'react'
-
-const typeStyles = {
-  success: { background: '#14532d', color: '#86efac', border: '1px solid #166534' },
-  error:   { background: '#7f1d1d', color: '#fca5a5', border: '1px solid #991b1b' },
-  info:    { background: '#1e3a5f', color: '#93c5fd', border: '1px solid #1d4ed8' },
-}
-
-export default function Toast({ message, type = 'info', onClose }) {
-  useEffect(() => {
-    const timer = setTimeout(onClose, 3500)
-    return () => clearTimeout(timer)
-  }, [onClose])
-
-  if (!message) return null
-
-  return (
-    <div style={{
-      position: 'fixed',
-      bottom: 24,
-      right: 24,
-      padding: '12px 20px',
-      borderRadius: 8,
-      fontSize: 14,
-      zIndex: 9999,
-      cursor: 'pointer',
-      maxWidth: 360,
-      ...typeStyles[type],
-    }} onClick={onClose}>
-      {message}
-    </div>
-  )
-}
-```
-
-**How to use in any page:**
-```jsx
-import Toast from '../components/Toast'
-
-// In component:
-const [toast, setToast] = useState(null)
-
-// After action:
-setToast({ message: 'Incident created.', type: 'success' })
+// In any page:
+const [drawer, setDrawer] = useState({ item: null, type: null })
+
+// On row click:
+setDrawer({ item: event, type: 'event' })
 
 // In JSX:
-{toast && <Toast {...toast} onClose={() => setToast(null)} />}
+<ThreatDrawer
+  item={drawer.item}
+  type={drawer.type}
+  onClose={() => setDrawer({ item: null, type: null })}
+  onNavigateAI={() => navigate('/ai-analysis')}
+/>
 ```
+
+ThreatDrawer uses `createPortal` → renders at `document.body` to escape overflow/z-index constraints.
 
 ---
 
-## Frontend 2 — Incident Detail Page
+---
+
+# WHAT TO BUILD TODAY — 4 MISSING PAGES
+
+---
+
+## Missing Page 1 — IncidentDetail (`/incidents/:id`)
+
+**Route to add in App.jsx:**
+```jsx
+<Route path="/incidents/:id" element={<P><IncidentDetail /></P>} />
+```
 
 **File:** `frontend/src/pages/IncidentDetail.jsx`
 
 ```jsx
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import api from '../api/axios'
 import Layout from '../components/Layout'
 import SeverityBadge from '../components/SeverityBadge'
-import Toast from '../components/Toast'
-
-const statusColors = {
-  open:          '#ef4444',
-  investigating: '#f97316',
-  resolved:      '#34d399',
-  closed:        '#94a3b8',
-}
-
-const nextStatus = {
-  open:          'investigating',
-  investigating: 'resolved',
-  resolved:      'closed',
-}
-
-const nextLabel = {
-  open:          'Start Investigation',
-  investigating: 'Mark Resolved',
-  resolved:      'Close',
-}
 
 export default function IncidentDetail() {
-  const { id }       = useParams()
-  const navigate     = useNavigate()
-  const [incident, setIncident]     = useState(null)
-  const [loading, setLoading]       = useState(true)
-  const [toast, setToast]           = useState(null)
+  const { id }             = useParams()
+  const navigate           = useNavigate()
+  const [incident, setIncident]   = useState(null)
+  const [loading, setLoading]     = useState(true)
+  const [error, setError]         = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [form, setForm]             = useState({
+
+  const [noteForm, setNoteForm] = useState({
     activity_type: 'log_review',
-    notes:         '',
-    findings:      '',
-    status:        'in_progress',
+    notes: '',
+    findings: '',
   })
 
-  const load = () => {
+  useEffect(() => {
+    setLoading(true)
     api.get(`/api/incidents/${id}`)
-      .then(res => setIncident(res.data.data))
-      .catch(() => navigate('/incidents'))
+      .then(r => setIncident(r.data.data))
+      .catch(() => setError('Incident not found.'))
       .finally(() => setLoading(false))
+  }, [id])
+
+  const handleStatusChange = async (newStatus) => {
+    try {
+      const r = await api.put(`/api/incidents/${id}`, { status: newStatus })
+      setIncident(r.data.data)
+    } catch {
+      alert('Failed to update status.')
+    }
   }
 
-  useEffect(() => { load() }, [id])
-
-  const handleStatusChange = async () => {
-    const next = nextStatus[incident.status]
-    if (!next) return
-    await api.put(`/api/incidents/${incident.id}`, { status: next })
-    setToast({ message: `Status updated to ${next}.`, type: 'success' })
-    load()
-  }
-
-  const handleAddNote = async e => {
+  const handleAddNote = async (e) => {
     e.preventDefault()
+    if (!noteForm.notes.trim()) return
     setSubmitting(true)
     try {
-      await api.post(`/api/incidents/${id}/investigations`, form)
-      setForm({ activity_type: 'log_review', notes: '', findings: '', status: 'in_progress' })
-      setToast({ message: 'Investigation note added.', type: 'success' })
-      load()
+      const r = await api.post(`/api/incidents/${id}/investigations`, noteForm)
+      // Reload incident to get updated investigations list
+      const updated = await api.get(`/api/incidents/${id}`)
+      setIncident(updated.data.data)
+      setNoteForm({ activity_type: 'log_review', notes: '', findings: '' })
     } catch {
-      setToast({ message: 'Failed to add note.', type: 'error' })
+      alert('Failed to add note.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  if (loading) return <Layout><p>Loading...</p></Layout>
+  if (loading) return <Layout><div style={{ padding: 40, color: 'var(--text-secondary)' }}>Loading...</div></Layout>
+  if (error)   return <Layout><div style={{ padding: 40, color: 'var(--sev-critical)' }}>{error}</div></Layout>
   if (!incident) return null
 
-  const investigations = incident.investigations || []
+  const investigations = incident.investigations ?? []
 
   return (
     <Layout>
-      {toast && <Toast {...toast} onClose={() => setToast(null)} />}
+      <div style={{ maxWidth: 900, margin: '0 auto', padding: '28px 24px' }}>
 
-      {/* Back link */}
-      <button onClick={() => navigate('/incidents')}
-        style={{ background: 'none', border: 'none', color: '#38bdf8', cursor: 'pointer', padding: 0, marginBottom: 20, fontSize: 13 }}>
-        ← Back to Incidents
-      </button>
+        {/* Back */}
+        <button onClick={() => navigate('/incidents')} style={backBtnStyle}>
+          ← Back to Incidents
+        </button>
 
-      {/* Incident Header */}
-      <div style={{ background: '#1e293b', borderRadius: 10, padding: 24, marginBottom: 24, borderLeft: `4px solid ${statusColors[incident.status]}` }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <p style={{ color: '#94a3b8', margin: '0 0 4px', fontSize: 13, fontFamily: 'monospace' }}>
-              {incident.incident_number}
-            </p>
-            <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>{incident.title}</h2>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <SeverityBadge level={incident.severity} />
-              <span style={{ color: statusColors[incident.status], fontWeight: 600, fontSize: 13 }}>
-                {incident.status}
+        {/* Header Card */}
+        <div className="dash-panel" style={{ marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                {incident.incident_number}
               </span>
-              {incident.detected_at && (
-                <span style={{ color: '#94a3b8', fontSize: 12 }}>
-                  Detected: {new Date(incident.detected_at).toLocaleString()}
+              <h1 style={{ margin: '6px 0 10px', fontSize: 22, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                {incident.title}
+              </h1>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <SeverityBadge level={incident.severity} />
+                <span className={`inc-status inc-status--${incident.status}`}>● {incident.status}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Detected: {incident.detected_at ? new Date(incident.detected_at).toLocaleString() : '—'}
+                </span>
+              </div>
+            </div>
+
+            {/* Status Action Buttons */}
+            <div style={{ display: 'flex', gap: 8 }}>
+              {incident.status === 'open' && (
+                <button className="dash-btn dash-btn--warning" onClick={() => handleStatusChange('investigating')}>
+                  🔍 Start Investigation
+                </button>
+              )}
+              {incident.status === 'investigating' && (
+                <button className="dash-btn dash-btn--success" onClick={() => handleStatusChange('resolved')}>
+                  ✓ Mark Resolved
+                </button>
+              )}
+              {incident.status === 'resolved' && (
+                <span style={{ fontSize: 12, color: 'var(--success)', padding: '6px 12px', border: '1px solid var(--success)', borderRadius: 6 }}>
+                  ✓ Resolved
                 </span>
               )}
             </div>
           </div>
 
-          {/* Status Action Button */}
-          {nextStatus[incident.status] && (
-            <button onClick={handleStatusChange} style={{
-              padding: '8px 20px',
-              background: '#3b82f6',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 6,
-              cursor: 'pointer',
-              fontSize: 13,
-              whiteSpace: 'nowrap',
-            }}>
-              {nextLabel[incident.status]}
-            </button>
+          {incident.description && (
+            <p style={{ marginTop: 14, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              {incident.description}
+            </p>
           )}
         </div>
 
-        {incident.description && (
-          <p style={{ color: '#94a3b8', marginTop: 16, marginBottom: 0, fontSize: 14, lineHeight: 1.6 }}>
-            {incident.description}
-          </p>
-        )}
-
-        {/* Meta info */}
-        <div style={{ display: 'flex', gap: 24, marginTop: 16, flexWrap: 'wrap' }}>
-          {incident.reported_by && (
-            <span style={{ color: '#94a3b8', fontSize: 12 }}>Reported by: <b style={{ color: '#e2e8f0' }}>{incident.reported_by}</b></span>
-          )}
-          {incident.assigned_to && (
-            <span style={{ color: '#94a3b8', fontSize: 12 }}>Assigned to: <b style={{ color: '#e2e8f0' }}>{incident.assigned_to}</b></span>
-          )}
-          {incident.resolved_at && (
-            <span style={{ color: '#34d399', fontSize: 12 }}>Resolved: {new Date(incident.resolved_at).toLocaleString()}</span>
-          )}
-        </div>
-      </div>
-
-      {/* Linked Security Event */}
-      {incident.security_event && (
-        <div style={{ background: '#1e293b', borderRadius: 10, padding: 20, marginBottom: 24 }}>
-          <h4 style={{ color: '#94a3b8', margin: '0 0 8px', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 }}>
-            Linked Security Event
-          </h4>
-          <p style={{ margin: 0, fontSize: 14 }}>
-            #{incident.security_event.id} — <span style={{ color: '#38bdf8' }}>{incident.security_event.event_type}</span>
-          </p>
-        </div>
-      )}
-
-      {/* Investigation Timeline */}
-      <h3 style={{ color: '#94a3b8', fontSize: 13, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 16 }}>
-        Investigation Timeline ({investigations.length})
-      </h3>
-
-      {investigations.length === 0 ? (
-        <div style={{ background: '#1e293b', borderRadius: 10, padding: 24, textAlign: 'center', color: '#475569', marginBottom: 24 }}>
-          No investigation notes yet. Add the first note below.
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: 1, marginBottom: 24 }}>
-          {investigations.map((inv, idx) => (
-            <div key={inv.id} style={{
-              background: '#1e293b',
-              borderRadius: idx === 0 ? '10px 10px 0 0' : idx === investigations.length - 1 ? '0 0 10px 10px' : 0,
-              padding: 20,
-              borderLeft: `3px solid ${inv.status === 'completed' ? '#34d399' : inv.status === 'on_hold' ? '#fbbf24' : '#38bdf8'}`,
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-                <span style={{ color: '#38bdf8', fontSize: 13, fontWeight: 600 }}>
-                  {inv.activity_type.replace('_', ' ')}
-                </span>
-                <div style={{ display: 'flex', gap: 16, fontSize: 12, color: '#94a3b8' }}>
-                  {inv.investigator && <span>by {inv.investigator}</span>}
-                  <span>{new Date(inv.created_at).toLocaleString()}</span>
-                  <span style={{
-                    color: inv.status === 'completed' ? '#34d399' : '#fbbf24',
-                    fontWeight: 600,
-                  }}>{inv.status}</span>
+        {/* Investigation Timeline */}
+        <div className="dash-panel" style={{ marginBottom: 20 }}>
+          <h2 className="dash-panel-title">Investigation Timeline</h2>
+          {investigations.length === 0 ? (
+            <p style={{ color: 'var(--text-secondary)', fontSize: 13, padding: '16px 0' }}>
+              No investigation notes yet. Add the first note below.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+              {investigations.map((inv, i) => (
+                <div key={inv.id} style={timelineItemStyle(i === investigations.length - 1)}>
+                  <div style={timelineDotStyle} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 4 }}>
+                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                        {inv.activity_type?.replace(/_/g, ' ')}
+                      </span>
+                      <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        {inv.investigator?.name ?? 'Analyst'} · {new Date(inv.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6 }}>{inv.notes}</p>
+                    {inv.findings && (
+                      <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                        Findings: {inv.findings}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-
-              {inv.notes && (
-                <p style={{ color: '#e2e8f0', fontSize: 14, margin: '0 0 8px', lineHeight: 1.6 }}>
-                  {inv.notes}
-                </p>
-              )}
-
-              {inv.findings && (
-                <div style={{ background: '#0f172a', borderRadius: 6, padding: '10px 14px', marginTop: 8 }}>
-                  <p style={{ color: '#fbbf24', fontSize: 12, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                    Findings
-                  </p>
-                  <p style={{ color: '#e2e8f0', fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-                    {inv.findings}
-                  </p>
-                </div>
-              )}
+              ))}
             </div>
-          ))}
+          )}
         </div>
-      )}
 
-      {/* Add Investigation Note Form */}
-      <div style={{ background: '#1e293b', borderRadius: 10, padding: 24 }}>
-        <h4 style={{ margin: '0 0 16px', fontSize: 15 }}>Add Investigation Note</h4>
-        <form onSubmit={handleAddNote} style={{ display: 'grid', gap: 12 }}>
-          <select
-            value={form.activity_type}
-            onChange={e => setForm({ ...form, activity_type: e.target.value })}
-            style={{ padding: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6 }}
-          >
-            {['log_review', 'forensics', 'containment', 'remediation', 'interview', 'network_analysis', 'malware_analysis'].map(t => (
-              <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
-            ))}
-          </select>
+        {/* Add Note Form */}
+        <div className="dash-panel">
+          <h2 className="dash-panel-title">Add Investigation Note</h2>
+          <form onSubmit={handleAddNote} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={labelStyle}>Activity Type</label>
+              <select
+                value={noteForm.activity_type}
+                onChange={e => setNoteForm(p => ({ ...p, activity_type: e.target.value }))}
+                style={inputStyle}
+              >
+                <option value="log_review">Log Review</option>
+                <option value="network_analysis">Network Analysis</option>
+                <option value="malware_analysis">Malware Analysis</option>
+                <option value="user_interview">User Interview</option>
+                <option value="system_forensics">System Forensics</option>
+                <option value="remediation">Remediation</option>
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Investigation Notes *</label>
+              <textarea
+                value={noteForm.notes}
+                onChange={e => setNoteForm(p => ({ ...p, notes: e.target.value }))}
+                placeholder="What did you find / do?"
+                rows={4}
+                style={{ ...inputStyle, resize: 'vertical' }}
+                required
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>Findings (optional)</label>
+              <textarea
+                value={noteForm.findings}
+                onChange={e => setNoteForm(p => ({ ...p, findings: e.target.value }))}
+                placeholder="Conclusions or evidence found..."
+                rows={2}
+                style={{ ...inputStyle, resize: 'vertical' }}
+              />
+            </div>
+            <button type="submit" className="dash-btn dash-btn--primary" disabled={submitting}>
+              {submitting ? 'Adding...' : '+ Add Note'}
+            </button>
+          </form>
+        </div>
 
-          <textarea
-            placeholder="Notes — what did you do? what did you find?"
-            value={form.notes}
-            onChange={e => setForm({ ...form, notes: e.target.value })}
-            rows={3}
-            style={{ padding: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, resize: 'vertical' }}
-          />
-
-          <textarea
-            placeholder="Findings — conclusions and evidence (optional)"
-            value={form.findings}
-            onChange={e => setForm({ ...form, findings: e.target.value })}
-            rows={2}
-            style={{ padding: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, resize: 'vertical' }}
-          />
-
-          <select
-            value={form.status}
-            onChange={e => setForm({ ...form, status: e.target.value })}
-            style={{ padding: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6 }}
-          >
-            <option value="in_progress">In Progress</option>
-            <option value="completed">Completed</option>
-            <option value="on_hold">On Hold</option>
-          </select>
-
-          <button type="submit" disabled={submitting || !form.notes.trim()}
-            style={{ padding: 10, background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' }}>
-            {submitting ? 'Adding...' : 'Add Note'}
-          </button>
-        </form>
       </div>
     </Layout>
   )
 }
+
+// ── Styles ───────────────────────────────────────────────────────────
+const backBtnStyle = {
+  background: 'transparent',
+  border: '1px solid var(--border)',
+  color: 'var(--text-secondary)',
+  padding: '6px 14px',
+  borderRadius: 6,
+  cursor: 'pointer',
+  fontSize: 13,
+  marginBottom: 20,
+}
+
+const labelStyle = {
+  display: 'block',
+  fontSize: 11,
+  color: 'var(--text-secondary)',
+  textTransform: 'uppercase',
+  letterSpacing: '0.07em',
+  marginBottom: 6,
+  fontWeight: 600,
+}
+
+const inputStyle = {
+  width: '100%',
+  padding: '9px 12px',
+  background: 'var(--input-bg, rgba(255,255,255,0.05))',
+  border: '1px solid var(--border)',
+  borderRadius: 6,
+  color: 'var(--text-primary)',
+  fontSize: 13,
+  boxSizing: 'border-box',
+}
+
+function timelineItemStyle(isLast) {
+  return {
+    display: 'flex',
+    gap: 14,
+    paddingBottom: isLast ? 0 : 20,
+    position: 'relative',
+    paddingLeft: 4,
+  }
+}
+
+const timelineDotStyle = {
+  width: 10,
+  height: 10,
+  borderRadius: '50%',
+  background: 'var(--accent)',
+  flexShrink: 0,
+  marginTop: 4,
+}
 ```
-
-**Update Incidents.jsx** — make incident number a clickable link:
-
-In `Incidents.jsx`, the table row for incident number column, change:
-
-```jsx
-// BEFORE:
-<td style={{ padding: '12px 16px', fontSize: 13, color: '#94a3b8', fontFamily: 'monospace' }}>
-  {inc.incident_number}
-</td>
-
-// AFTER:
-<td style={{ padding: '12px 16px', fontSize: 13, fontFamily: 'monospace' }}>
-  <a href={`/incidents/${inc.id}`}
-     style={{ color: '#38bdf8', textDecoration: 'none' }}
-     onClick={e => { e.preventDefault(); navigate(`/incidents/${inc.id}`) }}>
-    {inc.incident_number}
-  </a>
-</td>
-```
-
-Add `import { useNavigate } from 'react-router-dom'` at top and `const navigate = useNavigate()` inside component.
 
 ---
 
-## Frontend 3 — AuditLogs Page
+## Missing Page 2 — AuditLogs (`/audit-logs`)
+
+**Route to add in App.jsx:**
+```jsx
+<Route path="/audit-logs" element={<P><AuditLogs /></P>} />
+```
 
 **File:** `frontend/src/pages/AuditLogs.jsx`
 
 ```jsx
-import { useEffect, useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../api/axios'
 import Layout from '../components/Layout'
 
-const actionColors = {
-  created: '#34d399',
-  updated: '#fbbf24',
-  deleted: '#ef4444',
+const ACTION_COLORS = {
+  created: { bg: '#14532d', color: '#86efac', border: '#166534' },
+  updated: { bg: '#713f12', color: '#fde68a', border: '#854d0e' },
+  deleted: { bg: '#7f1d1d', color: '#fca5a5', border: '#991b1b' },
+}
+
+function ActionChip({ action }) {
+  const s = ACTION_COLORS[action] ?? { bg: '#1e293b', color: '#94a3b8', border: '#334155' }
+  return (
+    <span style={{
+      padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700,
+      background: s.bg, color: s.color, border: `1px solid ${s.border}`,
+      textTransform: 'uppercase', letterSpacing: '0.07em',
+    }}>
+      {action}
+    </span>
+  )
+}
+
+function DiffCell({ old: oldVal, next: newVal }) {
+  if (!oldVal && !newVal) return <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>—</span>
+  const oldStr = oldVal ? JSON.stringify(oldVal) : '(none)'
+  const newStr = newVal ? JSON.stringify(newVal) : '(none)'
+  if (!oldVal) return <span style={{ color: '#86efac', fontSize: 11 }}>{newStr.slice(0, 80)}</span>
+  if (!newVal) return <span style={{ color: '#fca5a5', fontSize: 11 }}>{oldStr.slice(0, 80)}</span>
+  return (
+    <span style={{ fontSize: 11 }}>
+      <span style={{ color: '#fca5a5' }}>{oldStr.slice(0, 40)}</span>
+      <span style={{ color: 'var(--text-secondary)', margin: '0 4px' }}>→</span>
+      <span style={{ color: '#86efac' }}>{newStr.slice(0, 40)}</span>
+    </span>
+  )
 }
 
 export default function AuditLogs() {
   const [logs, setLogs]       = useState([])
   const [meta, setMeta]       = useState(null)
-  const [loading, setLoading] = useState(true)
   const [page, setPage]       = useState(1)
-  const [action, setAction]   = useState('')
+  const [loading, setLoading] = useState(true)
+  const [filterAction, setFilterAction] = useState('')
+  const [filterModel,  setFilterModel]  = useState('')
 
-  useEffect(() => {
+  const fetchLogs = useCallback(() => {
     setLoading(true)
     const params = new URLSearchParams({ page })
-    if (action) params.append('action', action)
-
+    if (filterAction) params.set('action', filterAction)
+    if (filterModel)  params.set('model', filterModel)
     api.get(`/api/audit-logs?${params}`)
-      .then(res => {
-        setLogs(res.data.data || [])
-        setMeta(res.data.meta)
+      .then(r => {
+        setLogs(r.data.data)
+        setMeta(r.data.meta)
       })
       .finally(() => setLoading(false))
-  }, [page, action])
+  }, [page, filterAction, filterModel])
+
+  useEffect(() => { fetchLogs() }, [fetchLogs])
+  useEffect(() => { setPage(1) }, [filterAction, filterModel])
 
   return (
     <Layout>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div>
-          <h1 style={{ marginTop: 0, marginBottom: 4 }}>Audit Trail</h1>
-          <p style={{ color: '#94a3b8', margin: 0, fontSize: 13 }}>
-            Immutable record of every change. Cannot be edited.
-          </p>
-        </div>
-        <select
-          value={action}
-          onChange={e => { setAction(e.target.value); setPage(1) }}
-          style={{ padding: '6px 12px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6 }}
-        >
-          <option value="">All Actions</option>
-          <option value="created">Created</option>
-          <option value="updated">Updated</option>
-          <option value="deleted">Deleted</option>
-        </select>
-      </div>
-
-      {loading ? <p>Loading...</p> : (
-        <>
-          <div style={{ display: 'grid', gap: 1 }}>
-            {logs.map((log, idx) => (
-              <div key={log.id} style={{
-                background: '#1e293b',
-                padding: '14px 20px',
-                borderRadius: idx === 0 ? '10px 10px 0 0' : idx === logs.length - 1 ? '0 0 10px 10px' : 0,
-                display: 'grid',
-                gridTemplateColumns: '90px 80px 130px 1fr 120px',
-                gap: 16,
-                alignItems: 'center',
-                fontSize: 13,
-              }}>
-                {/* Action badge */}
-                <span style={{
-                  color: actionColors[log.action] || '#94a3b8',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  fontSize: 11,
-                  letterSpacing: 0.5,
-                }}>
-                  {log.action}
-                </span>
-
-                {/* Model */}
-                <span style={{ color: '#38bdf8', fontFamily: 'monospace', fontSize: 12 }}>
-                  {log.model}#{log.model_id}
-                </span>
-
-                {/* User */}
-                <span style={{ color: '#e2e8f0' }}>
-                  {log.user || 'System'}
-                </span>
-
-                {/* Changes */}
-                <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                  {log.action === 'updated' && log.old_values && log.new_values ? (
-                    Object.keys(log.new_values).map(key => (
-                      <span key={key} style={{ marginRight: 12 }}>
-                        <span style={{ color: '#ef4444' }}>{String(log.old_values[key])?.slice(0, 20)}</span>
-                        <span style={{ color: '#475569' }}> → </span>
-                        <span style={{ color: '#34d399' }}>{String(log.new_values[key])?.slice(0, 20)}</span>
-                      </span>
-                    ))
-                  ) : (
-                    <span>{log.action === 'created' ? 'Record created' : log.action === 'deleted' ? 'Record deleted' : ''}</span>
-                  )}
-                </div>
-
-                {/* Timestamp */}
-                <span style={{ color: '#475569', fontSize: 12, fontFamily: 'monospace', textAlign: 'right' }}>
-                  {new Date(log.created_at).toLocaleString()}
-                </span>
-              </div>
-            ))}
-
-            {logs.length === 0 && (
-              <div style={{ background: '#1e293b', borderRadius: 10, padding: 40, textAlign: 'center', color: '#475569' }}>
-                No audit log entries found.
-              </div>
-            )}
+      <div style={{ padding: '28px 24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary)' }}>Audit Trail</h1>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <select value={filterAction} onChange={e => setFilterAction(e.target.value)} style={selectStyle}>
+              <option value="">All Actions</option>
+              <option value="created">Created</option>
+              <option value="updated">Updated</option>
+              <option value="deleted">Deleted</option>
+            </select>
+            <select value={filterModel} onChange={e => setFilterModel(e.target.value)} style={selectStyle}>
+              <option value="">All Models</option>
+              <option value="Incident">Incident</option>
+              <option value="SecurityEvent">Security Event</option>
+              <option value="Investigation">Investigation</option>
+            </select>
           </div>
+        </div>
 
-          {meta && meta.last_page > 1 && (
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 20 }}>
-              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                style={{ padding: '6px 16px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, cursor: 'pointer' }}>
-                Prev
-              </button>
-              <span style={{ color: '#94a3b8', padding: '6px 0' }}>
-                Page {meta.current_page} of {meta.last_page} ({meta.total} entries)
-              </span>
-              <button onClick={() => setPage(p => p + 1)} disabled={page === meta.last_page}
-                style={{ padding: '6px 16px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, cursor: 'pointer' }}>
-                Next
-              </button>
+        <div className="dash-panel">
+          {loading ? (
+            <p style={{ color: 'var(--text-secondary)', padding: '20px 0', fontSize: 13 }}>Loading audit trail...</p>
+          ) : logs.length === 0 ? (
+            <p className="dash-table-empty">No audit log entries found.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    {['When', 'User', 'Action', 'Model', 'ID', 'Changes', 'IP'].map(h => (
+                      <th key={h} style={thStyle}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map(log => (
+                    <tr key={log.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td style={tdStyle}>{new Date(log.created_at).toLocaleString()}</td>
+                      <td style={tdStyle}>{log.user ?? 'System'}</td>
+                      <td style={tdStyle}><ActionChip action={log.action} /></td>
+                      <td style={tdStyle}>{log.model ?? '—'}</td>
+                      <td style={{ ...tdStyle, color: 'var(--text-secondary)' }}>#{log.model_id}</td>
+                      <td style={tdStyle}>
+                        <DiffCell old={log.old_values} next={log.new_values} />
+                      </td>
+                      <td style={{ ...tdStyle, color: 'var(--text-secondary)', fontFamily: 'monospace', fontSize: 11 }}>
+                        {log.ip_address ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
-        </>
-      )}
+
+          {/* Pagination */}
+          {meta && meta.last_page > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, paddingTop: 16 }}>
+              <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} style={pageBtnStyle(page <= 1)}>← Prev</button>
+              <span style={{ padding: '6px 12px', fontSize: 12, color: 'var(--text-secondary)' }}>
+                Page {meta.current_page} of {meta.last_page}
+              </span>
+              <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)} style={pageBtnStyle(page >= meta.last_page)}>Next →</button>
+            </div>
+          )}
+        </div>
+      </div>
     </Layout>
   )
 }
+
+const selectStyle = {
+  padding: '7px 10px', background: 'var(--glass-bg)',
+  border: '1px solid var(--border)', borderRadius: 6,
+  color: 'var(--text-primary)', fontSize: 12,
+}
+const thStyle = {
+  textAlign: 'left', padding: '10px 12px', fontSize: 10, fontWeight: 700,
+  color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em',
+  borderBottom: '1px solid var(--border)',
+}
+const tdStyle = { padding: '10px 12px', color: 'var(--text-primary)', verticalAlign: 'top' }
+const pageBtnStyle = (disabled) => ({
+  padding: '6px 14px', fontSize: 12, cursor: disabled ? 'default' : 'pointer',
+  opacity: disabled ? 0.4 : 1, background: 'transparent',
+  border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-secondary)',
+})
 ```
 
 ---
 
-## Frontend 4 — Vulnerabilities Page
+## Missing Page 3 — Vulnerabilities (`/vulnerabilities`)
+
+**Route to add in App.jsx:**
+```jsx
+<Route path="/vulnerabilities" element={<P><Vulnerabilities /></P>} />
+```
 
 **File:** `frontend/src/pages/Vulnerabilities.jsx`
 
 ```jsx
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import api from '../api/axios'
 import Layout from '../components/Layout'
 import SeverityBadge from '../components/SeverityBadge'
 
+const CVSS_COLOR = (score) => {
+  if (score >= 9.0) return '#ef4444'   // critical
+  if (score >= 7.0) return '#f97316'   // high
+  if (score >= 4.0) return '#f59e0b'   // medium
+  return '#34d399'                      // low
+}
+
 export default function Vulnerabilities() {
-  const [vulns, setVulns]       = useState([])
-  const [loading, setLoading]   = useState(true)
-  const [severity, setSeverity] = useState('')
+  const [vulns, setVulns]     = useState([])
+  const [meta, setMeta]       = useState(null)
+  const [page, setPage]       = useState(1)
+  const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState(null)
-  const [page, setPage]         = useState(1)
-  const [meta, setMeta]         = useState(null)
+  const [filterSeverity, setFilterSeverity] = useState('')
 
   useEffect(() => {
     setLoading(true)
     const params = new URLSearchParams({ page })
-    if (severity) params.append('severity', severity)
-
+    if (filterSeverity) params.set('severity', filterSeverity)
     api.get(`/api/vulnerabilities?${params}`)
-      .then(res => {
-        setVulns(res.data.data || [])
-        setMeta(res.data.meta)
+      .then(r => {
+        setVulns(r.data.data)
+        setMeta(r.data.meta)
       })
       .finally(() => setLoading(false))
-  }, [severity, page])
+  }, [page, filterSeverity])
+
+  const toggle = (id) => setExpanded(prev => prev === id ? null : id)
 
   return (
     <Layout>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div>
-          <h1 style={{ marginTop: 0, marginBottom: 4 }}>Vulnerabilities</h1>
-          <p style={{ color: '#94a3b8', margin: 0, fontSize: 13 }}>
-            Known CVEs affecting your infrastructure.
-          </p>
+      <div style={{ padding: '28px 24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+          <h1 style={{ margin: 0, fontSize: 20, color: 'var(--text-primary)' }}>Vulnerabilities</h1>
+          <select value={filterSeverity} onChange={e => { setFilterSeverity(e.target.value); setPage(1) }} style={selectStyle}>
+            <option value="">All Severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
         </div>
-        <select
-          value={severity}
-          onChange={e => { setSeverity(e.target.value); setPage(1) }}
-          style={{ padding: '6px 12px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6 }}
-        >
-          <option value="">All Severities</option>
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-      </div>
 
-      {loading ? <p>Loading...</p> : (
-        <div style={{ display: 'grid', gap: 1 }}>
-          {vulns.map((vuln, idx) => (
-            <div key={vuln.id}
-              style={{
-                background: '#1e293b',
-                borderRadius: idx === 0 ? '10px 10px 0 0' : idx === vulns.length - 1 && expanded !== vuln.id ? '0 0 10px 10px' : 0,
-              }}
-            >
-              {/* Row */}
-              <div
-                onClick={() => setExpanded(expanded === vuln.id ? null : vuln.id)}
-                style={{ padding: '16px 20px', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'center' }}
-              >
-                <span style={{ fontFamily: 'monospace', color: '#38bdf8', fontSize: 13, minWidth: 160 }}>
-                  {vuln.cve_id || '—'}
-                </span>
-                <span style={{ flex: 1, fontSize: 14, color: '#e2e8f0' }}>{vuln.title}</span>
-                <SeverityBadge level={vuln.severity} />
-                {vuln.cvss_score && (
+        <div className="dash-panel">
+          {loading ? (
+            <p style={{ color: 'var(--text-secondary)', padding: '20px 0', fontSize: 13 }}>Loading CVE data...</p>
+          ) : vulns.length === 0 ? (
+            <p className="dash-table-empty">No vulnerabilities found.</p>
+          ) : (
+            vulns.map(vuln => (
+              <div key={vuln.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                {/* Row header — click to expand */}
+                <div
+                  onClick={() => toggle(vuln.id)}
+                  style={{ display: 'flex', gap: 14, padding: '14px 0', cursor: 'pointer', alignItems: 'center' }}
+                >
                   <span style={{
-                    color: vuln.cvss_score >= 9 ? '#ef4444' : vuln.cvss_score >= 7 ? '#f97316' : '#94a3b8',
-                    fontWeight: 700,
-                    fontSize: 14,
-                    minWidth: 36,
-                    textAlign: 'right',
+                    fontSize: 13, fontWeight: 700, fontFamily: 'monospace',
+                    color: CVSS_COLOR(vuln.cvss_score), minWidth: 80, flexShrink: 0,
                   }}>
-                    {vuln.cvss_score}
+                    {vuln.cvss_score?.toFixed(1)}
                   </span>
-                )}
-                <span style={{ color: '#475569', fontSize: 18 }}>
-                  {expanded === vuln.id ? '▲' : '▼'}
-                </span>
-              </div>
-
-              {/* Expanded details */}
-              {expanded === vuln.id && (
-                <div style={{
-                  padding: '0 20px 20px',
-                  borderTop: '1px solid #334155',
-                  display: 'grid',
-                  gap: 16,
-                }}>
-                  <div style={{ paddingTop: 16 }}>
-                    <p style={{ color: '#94a3b8', fontSize: 12, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 0.5 }}>Affected</p>
-                    <p style={{ color: '#e2e8f0', fontSize: 13, margin: 0 }}>
-                      {vuln.affected_product} {vuln.affected_version ? `— ${vuln.affected_version}` : ''}
-                    </p>
-                  </div>
-
-                  {vuln.description && (
-                    <div>
-                      <p style={{ color: '#94a3b8', fontSize: 12, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 0.5 }}>Description</p>
-                      <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0, lineHeight: 1.6 }}>{vuln.description}</p>
-                    </div>
-                  )}
-
-                  {vuln.remediation && (
-                    <div style={{ background: '#0f172a', borderRadius: 8, padding: '12px 16px' }}>
-                      <p style={{ color: '#34d399', fontSize: 12, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        Remediation
-                      </p>
-                      <p style={{ color: '#e2e8f0', fontSize: 13, margin: 0, lineHeight: 1.6 }}>{vuln.remediation}</p>
-                    </div>
-                  )}
-
-                  <p style={{ color: '#475569', fontSize: 12, margin: 0 }}>
-                    Published: {vuln.published_at}
-                  </p>
+                  <SeverityBadge level={vuln.severity} />
+                  <span style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--accent)', minWidth: 160, flexShrink: 0 }}>
+                    {vuln.cve_id}
+                  </span>
+                  <span style={{ flex: 1, fontSize: 13, color: 'var(--text-primary)' }}>
+                    {vuln.title}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>
+                    {vuln.affected_product} {vuln.affected_version}
+                  </span>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: 14, flexShrink: 0 }}>
+                    {expanded === vuln.id ? '▲' : '▼'}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
 
-          {vulns.length === 0 && (
-            <div style={{ background: '#1e293b', borderRadius: 10, padding: 40, textAlign: 'center', color: '#475569' }}>
-              No vulnerabilities found.
+                {/* Expanded detail */}
+                {expanded === vuln.id && (
+                  <div style={{ padding: '0 0 18px 94px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                      {vuln.description}
+                    </p>
+                    {vuln.remediation && (
+                      <div style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.2)', borderRadius: 6, padding: '10px 14px' }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                          Remediation
+                        </span>
+                        <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+                          {vuln.remediation}
+                        </p>
+                      </div>
+                    )}
+                    {vuln.published_at && (
+                      <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        Published: {vuln.published_at}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+
+          {meta && meta.last_page > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, paddingTop: 16 }}>
+              <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} style={pageBtnStyle(page <= 1)}>← Prev</button>
+              <span style={{ padding: '6px 12px', fontSize: 12, color: 'var(--text-secondary)' }}>
+                {meta.current_page} / {meta.last_page}
+              </span>
+              <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)} style={pageBtnStyle(page >= meta.last_page)}>Next →</button>
             </div>
           )}
         </div>
-      )}
-
-      {meta && meta.last_page > 1 && (
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 20 }}>
-          <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-            style={{ padding: '6px 16px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, cursor: 'pointer' }}>
-            Prev
-          </button>
-          <span style={{ color: '#94a3b8', padding: '6px 0' }}>Page {meta.current_page} of {meta.last_page}</span>
-          <button onClick={() => setPage(p => p + 1)} disabled={page === meta.last_page}
-            style={{ padding: '6px 16px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 6, cursor: 'pointer' }}>
-            Next
-          </button>
-        </div>
-      )}
+      </div>
     </Layout>
   )
 }
+
+const selectStyle = {
+  padding: '7px 10px', background: 'var(--glass-bg)',
+  border: '1px solid var(--border)', borderRadius: 6,
+  color: 'var(--text-primary)', fontSize: 12,
+}
+const pageBtnStyle = (disabled) => ({
+  padding: '6px 14px', fontSize: 12, cursor: disabled ? 'default' : 'pointer',
+  opacity: disabled ? 0.4 : 1, background: 'transparent',
+  border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-secondary)',
+})
 ```
 
 ---
 
-## Frontend 5 — Checklist Page
+## Missing Page 4 — Checklist (`/checklist`)
+
+**Route to add in App.jsx:**
+```jsx
+<Route path="/checklist" element={<P><Checklist /></P>} />
+```
 
 **File:** `frontend/src/pages/Checklist.jsx`
 
 ```jsx
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import api from '../api/axios'
 import Layout from '../components/Layout'
 import SeverityBadge from '../components/SeverityBadge'
@@ -1489,80 +860,73 @@ export default function Checklist() {
 
   useEffect(() => {
     api.get('/api/checklists')
-      .then(res => setItems(res.data.data || []))
+      .then(r => setItems(r.data.data))
       .finally(() => setLoading(false))
   }, [])
 
-  // Group items by category
+  // Group by category
   const grouped = items.reduce((acc, item) => {
-    acc[item.category] = acc[item.category] || []
-    acc[item.category].push(item)
+    const cat = item.category ?? 'General'
+    if (!acc[cat]) acc[cat] = []
+    acc[cat].push(item)
     return acc
   }, {})
 
-  if (loading) return <Layout><p>Loading...</p></Layout>
-
   return (
     <Layout>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ marginTop: 0, marginBottom: 4 }}>Security Checklist</h1>
-        <p style={{ color: '#94a3b8', margin: 0, fontSize: 13 }}>
-          {items.length} hardening controls — verify each is applied to your classroom network.
-        </p>
-      </div>
+      <div style={{ padding: '28px 24px' }}>
+        <h1 style={{ margin: '0 0 20px', fontSize: 20, color: 'var(--text-primary)' }}>Security Checklist</h1>
 
-      {Object.entries(grouped).map(([category, categoryItems]) => (
-        <div key={category} style={{ marginBottom: 24 }}>
-          <h3 style={{
-            color: '#64748b',
-            fontSize: 11,
-            textTransform: 'uppercase',
-            letterSpacing: 1,
-            margin: '0 0 8px',
-          }}>
-            {category}
-          </h3>
+        {loading ? (
+          <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>Loading checklist...</p>
+        ) : (
+          Object.entries(grouped).map(([category, categoryItems]) => (
+            <div key={category} style={{ marginBottom: 24 }}>
+              <h2 style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 10px' }}>
+                {category}
+              </h2>
+              <div className="dash-panel" style={{ padding: 0, overflow: 'hidden' }}>
+                {categoryItems.map((item, i) => (
+                  <div key={item.id} style={{ borderBottom: i < categoryItems.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                    <div
+                      onClick={() => setExpanded(prev => prev === item.id ? null : item.id)}
+                      style={{ display: 'flex', gap: 12, padding: '13px 20px', cursor: 'pointer', alignItems: 'center' }}
+                    >
+                      <SeverityBadge level={item.severity} />
+                      <span style={{ flex: 1, fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>
+                        {item.title}
+                      </span>
+                      <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
+                        {expanded === item.id ? '▲' : '▼'}
+                      </span>
+                    </div>
 
-          <div style={{ display: 'grid', gap: 1 }}>
-            {categoryItems.map((item, idx) => (
-              <div key={item.id} style={{
-                background: '#1e293b',
-                borderRadius: idx === 0 ? '8px 8px 0 0' : idx === categoryItems.length - 1 && expanded !== item.id ? '0 0 8px 8px' : 0,
-              }}>
-                <div
-                  onClick={() => setExpanded(expanded === item.id ? null : item.id)}
-                  style={{ padding: '14px 20px', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'center' }}
-                >
-                  <span style={{ color: '#34d399', fontSize: 16, flexShrink: 0 }}>☐</span>
-                  <span style={{ flex: 1, fontSize: 14, color: '#e2e8f0' }}>{item.title}</span>
-                  <SeverityBadge level={item.severity} />
-                  <span style={{ color: '#475569' }}>{expanded === item.id ? '▲' : '▼'}</span>
-                </div>
-
-                {expanded === item.id && (
-                  <div style={{ padding: '0 20px 20px', borderTop: '1px solid #334155' }}>
-                    {item.description && (
-                      <p style={{ color: '#94a3b8', fontSize: 13, lineHeight: 1.6, marginTop: 14 }}>
-                        {item.description}
-                      </p>
-                    )}
-                    {item.guidance && (
-                      <div style={{ background: '#0f172a', borderRadius: 8, padding: '12px 16px', marginTop: 8 }}>
-                        <p style={{ color: '#38bdf8', fontSize: 11, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                          How to Apply
-                        </p>
-                        <p style={{ color: '#cbd5e1', fontSize: 13, margin: 0, lineHeight: 1.7, whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
-                          {item.guidance}
-                        </p>
+                    {expanded === item.id && (
+                      <div style={{ padding: '0 20px 16px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {item.description && (
+                          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                            {item.description}
+                          </p>
+                        )}
+                        {item.guidance && (
+                          <div style={{ background: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.2)', borderRadius: 6, padding: '10px 14px' }}>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                              How to Apply
+                            </span>
+                            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+                              {item.guidance}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-                )}
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-      ))}
+            </div>
+          ))
+        )}
+      </div>
     </Layout>
   )
 }
@@ -1570,252 +934,307 @@ export default function Checklist() {
 
 ---
 
-## Frontend Bug Reference — All Known Issues Fixed in Day 3
+## Sidebar + App.jsx Updates
 
-| Bug | File | Fix Applied |
-|---|---|---|
-| `require` in App.jsx | App.jsx line 1529 | Replaced with `import` statements — now all imports at top |
-| Logout not awaited | Sidebar.jsx | Added `handleLogout = async () => await logout()` |
-| IncidentDetail — no route | App.jsx | Added `<Route path="/incidents/:id" ...>` |
-| Incidents row not clickable | Incidents.jsx | Added `onClick` on incident_number cell with `useNavigate` |
-| Sidebar missing new pages | Sidebar.jsx | Added Vulnerabilities, Checklist, Audit Trail nav links |
-| App imports missing | App.jsx | All 8 page imports added |
+### Sidebar.jsx — Add 3 missing nav links
+
+The current Sidebar has only 4 links: Dashboard, Security Events, Incidents, AI Analysis.  
+Need to add: Vulnerabilities, Checklist, Audit Trail.
+
+Find the `links` array in `frontend/src/components/Sidebar.jsx` and add the 3 missing entries:
+
+```jsx
+// Current (4 links):
+// Dashboard, Security Events, Incidents, AI Analysis
+
+// Add these 3:
+{ to: '/vulnerabilities', label: 'Vulnerabilities',  icon: '🛡' },
+{ to: '/checklist',       label: 'Checklist',         icon: '✓' },
+{ to: '/audit-logs',      label: 'Audit Trail',       icon: '◎' },
+```
+
+> The exact position depends on current Sidebar implementation. Add after Incidents, before AI Analysis — that keeps security items grouped.
+
+### App.jsx — Add 4 missing routes
+
+Find the `<Routes>` block in `frontend/src/App.jsx`. Currently missing:
+
+```jsx
+// ADD these 4 routes inside the protected section:
+<Route path="/incidents/:id"   element={<P><IncidentDetail /></P>} />
+<Route path="/vulnerabilities" element={<P><Vulnerabilities /></P>} />
+<Route path="/checklist"       element={<P><Checklist /></P>} />
+<Route path="/audit-logs"      element={<P><AuditLogs /></P>} />
+```
+
+Also add the imports at the top:
+```jsx
+import IncidentDetail  from './pages/IncidentDetail'
+import Vulnerabilities from './pages/Vulnerabilities'
+import Checklist       from './pages/Checklist'
+import AuditLogs       from './pages/AuditLogs'
+```
+
+### Incidents.jsx — Make incident_number clickable
+
+The Incidents table currently has action buttons (Investigate/Resolve) but clicking the incident_number does not navigate to the detail page. Add `useNavigate`:
+
+```jsx
+import { useNavigate } from 'react-router-dom'
+
+// Inside component:
+const navigate = useNavigate()
+
+// In the table row for incident_number cell:
+<td
+  style={{ cursor: 'pointer', color: 'var(--accent)', fontFamily: 'monospace' }}
+  onClick={() => navigate(`/incidents/${incident.id}`)}
+>
+  {incident.incident_number}
+</td>
+```
 
 ---
 
-## End-to-End Test Walkthrough
+## Roles + Permissions System (Schema Exists — Not Wired Yet)
 
-Run all services first:
-```bash
-# Terminal 1
-php artisan serve --port=8000
+4 tables exist in the DB: `roles`, `permissions`, `role_user`, `permission_role`.  
+Seeded with 3 roles: `admin`, `analyst`, `viewer`.  
+Not enforced anywhere in controllers yet.
 
-# Terminal 2
-php artisan queue:work
+**MVP decision:** Skip enforcement for MVP. All authenticated users have full access.  
+**Phase 2:** Add `Gate::define()` or Spatie Laravel-Permission for route-level RBAC.
 
-# Terminal 3 (optional — for AI)
-ollama serve
+```php
+// Phase 2 — Example Gate-based authorization
+Route::middleware(['auth:sanctum', 'can:manage-incidents'])->group(function () {
+    Route::put('/incidents/{incident}', ...);
+    Route::post('/incidents', ...);
+});
 
-# Terminal 4
-cd frontend && npm run dev
+// Or policy-based:
+$this->authorize('update', $incident);
 ```
 
-Then walk through this sequence — this is your complete MVP demo:
+---
+
+## Labs + AutomationRuns (Schema Exists — Phase 2 Feature)
+
+Migrations exist for `labs` and `automation_runs`. No controllers, no frontend.
+
+**What they're for:**  
+- `labs` = training scenarios (e.g., "Simulate a brute force attack")  
+- `automation_runs` = records of running a lab scenario or automated remediation script
+
+**Phase 2 plan:**  
+1. `LabController` with `index` / `show` / `run`  
+2. `AutomationService` that queues a job to run the lab scenario  
+3. Frontend: Labs page with scenario cards + run button + live progress  
+
+This is the "hands-on training" feature that makes SentinelForge more than just a dashboard.
+
+---
+
+## Full Security Decision Log
+
+| Decision | Chosen Approach | Why |
+|----------|-----------------|-----|
+| Auth mechanism | Sanctum SPA (session) + Personal Access Token | Session for browser, Bearer token for agent exe — same middleware handles both |
+| Token storage | HttpOnly session cookie (browser), encrypted file (agent) | HttpOnly = XSS-proof; DPAPI encryption for agent token at rest |
+| CSRF protection | XSRF-TOKEN cookie + Axios auto-header | Laravel default; works automatically with Axios `withCredentials: true` |
+| Bulk agent insert | `DB::table()->insert()` bypassing Eloquent | Skips observers → no 100 audit logs per batch. 1 log for the batch itself |
+| Audit log | Polymorphic observer pattern | One table covers all models. Observer fires automatically — zero controller code change |
+| Audit log — no DELETE | Read-only API endpoint | Evidence tampering prevention. Incidents/events/audits are never deleted |
+| Incident numbering | `INC-00001` auto-increment in service | Human-readable in reports/emails; doesn't leak count like a raw integer ID |
+| AI processing | Queue job, 3 retries, 180s timeout | Ollama takes 10-60s. Sync HTTP would timeout. Queue = async + retry on failure |
+| Event bulk insert | Max 500/request, `max:500` validation | Prevents single request DoS-ing the DB. 500 × 1KB = 500KB max payload |
+| Controller pattern | Thin controller → Service → Model | Services are testable, reusable across CLI/jobs/API. Controllers stay at 1 responsibility |
+| Form validation | FormRequest classes (not inline in controller) | Separation of concerns. Validation classes are independently testable |
+| occured_at typo | Kept as-is | Column exists in production DB. Fixing requires risky data migration. Consistency > correctness here |
+| Expandable rows | Vuln + Checklist = expand-in-place; Incidents = full detail page | Reference data = no interaction depth needed. Incidents = complex state (timeline, notes, status) |
+| `class_basename()` | In AuditLogResource | Strips PHP namespace from `auditable_type`. UI shows `Incident` not `App\Models\Incident` |
+| createPortal | ThreatDrawer + future modals | Escapes CSS overflow/z-index from parent components. Renders at document.body |
+
+---
+
+## End-to-End Test — All 9 Flows
 
 ```
+Prerequisites:
+  php artisan migrate:fresh --seed
+  php artisan serve --port=8000
+  php artisan queue:work
+  ollama serve (optional — for live AI)
+  cd frontend && npm run dev
+  Open: http://localhost:5173
+
 FLOW 1 — Auth
-  → Open http://localhost:5173
-  → Should redirect to /login
-  → Enter: analyst@sentinel.dev / password
-  → Should redirect to /dashboard
-  → Sidebar shows all 7 nav links
-  → Stats cards show: 17 events, 5 incidents, etc.
+  Open http://localhost:5173 → redirects to /login
+  Login: analyst@sentinel.dev / password
+  → /dashboard loads, all 6 stat cards show numbers
+  → Sidebar: 7 nav links visible
 
 FLOW 2 — Security Events
-  → Click "Security Events"
-  → 17 seeded events appear in table
-  → Filter: select "critical" → shows only critical events
-  → Filter: select "All Severities" → all 17 back
-  → Pagination: works if >15 events
+  Click "Security Events" → 15 events (page 1)
+  Filter severity → critical events only
+  Click any row → ThreatDrawer slides from right
+  ThreatDrawer: MITRE techniques inferred from event_type
+  Close drawer: backdrop click or ✕
 
 FLOW 3 — Incidents (list + create)
-  → Click "Incidents"
-  → 5 seeded incidents appear
-  → Click "+ New Incident"
-  → Fill: title="Test Incident", severity=high, detected_at=now
-  → Submit → incident appears at top of list
-  → Click INC-2026-001 (incident number) → goes to /incidents/1
+  Click "Incidents" → 5 seeded incidents
+  Click "+ New" → fill form → submit → new incident in list
+  Click INC-00001 (incident_number) → navigates to /incidents/1
 
-FLOW 4 — Incident Detail (the most important flow)
-  → Should show full incident card
-  → Should show "Brute Force Attack on Administrator Account" title
-  → Should show 2 existing investigation notes in timeline
-  → Click "Start Investigation" → status changes to "investigating"
-  → Scroll down → fill in investigation note form
-  → Activity type: "log_review", Notes: "Testing the note system"
-  → Click Add Note → note appears instantly in timeline
+FLOW 4 — Incident Detail
+  Title shows "Brute Force Attack on Administrator Account"
+  2 investigation notes in timeline
+  Click "Start Investigation" → status badge changes to investigating
+  Add note: activity_type=log_review, notes="Testing timeline"
+  → Note appears at bottom of timeline
 
 FLOW 5 — Vulnerabilities
-  → Click "Vulnerabilities"
-  → 6 CVEs shown, ordered by CVSS score (10.0 at top)
-  → Click any CVE row → expands to show description + remediation
-  → Filter by "critical" → only critical CVEs
+  6 CVEs sorted by CVSS score descending
+  CVE-2021-44228 (Log4Shell, CVSS 10.0) at top
+  Click any row → expands: description + remediation
+  Filter: critical → only CVSS 9.0+
 
 FLOW 6 — Checklist
-  → Click "Checklist"
-  → 10 items grouped by category (Endpoint Security, Network Security, etc.)
-  → Expand any item → shows how to apply the control
+  10 items grouped by category
+  Click any item → guidance text expands
 
 FLOW 7 — AI Analysis
-  → Click "AI Analysis"
-  → 4 seeded analyses shown (2 completed, 1 failed, 1 pending)
-  → Make sure Ollama running and queue:work running
-  → Enter prompt: "What MITRE technique is Excel spawning cmd.exe?"
-  → Click Analyze → "AI is analyzing..." appears
-  → Wait 20-60 seconds → result appears
+  4 seeded analyses (2 completed, 1 failed, 1 pending)
+  Enter prompt → Analyze → status=pending
+  Wait 20-60s (with queue:work + ollama) → completed
+  ThreatDrawer on completed item → shows result_text
 
 FLOW 8 — Audit Trail
-  → Click "Audit Trail"
-  → 8 seeded audit log entries appear
-  → Filter by "updated" → only update actions show
-  → Color coding: green=created, yellow=updated, red=deleted
-  → Diffs show: old value → new value side by side
+  8 seeded entries, newest first
+  Filter: action=updated → only updates
+  DiffCell shows old → new values in red/green
 
 FLOW 9 — Logout
-  → Click Logout button in sidebar
-  → Session cleared → redirected to /login
-  → Try to navigate to /dashboard manually → back to /login
-```
-
-If all 9 flows pass — **MVP is complete.**
-
----
-
-## Architectural Decisions — Day 3
-
-**1. Expandable rows instead of separate detail pages for Vulnerabilities/Checklist**  
-These are reference data — admin reads them, doesn't interact deeply. Expand-in-place is faster UX than navigating to a new page and back. Incidents need a full page because they have complex state (investigations timeline, status changes).
-
-**2. Agent uses Sanctum API tokens, not session**  
-Agent exe has no browser, no cookies. Sanctum personal access tokens are stateless Bearer tokens — industry standard for machine-to-machine auth. Same `auth:sanctum` middleware handles both transparently.
-
-**3. Bulk insert for agent events bypasses observers**  
-100 events × 1 audit log each = 100 extra DB writes per batch = 100 extra writes every 30 seconds per machine × 40 machines = 4,000 extra writes/minute. Too expensive. Audit the ingest batch itself (1 audit log per batch), not each event.
-
-**4. Toast over modal for confirmations**  
-Modals block the UI. Toast appears, auto-dismisses after 3.5s, never blocks work. For a security dashboard where the analyst is managing active incidents, blocking the UI is the wrong pattern.
-
-**5. `class_basename()` in AuditLogResource**  
-Full PHP class path (`App\Models\SecurityEvent`) is implementation detail. The user doesn't care about PHP namespaces — they want to see `SecurityEvent`. Strip it in the Resource, not in the frontend.
-
----
-
-## Final MVP Checklist
-
-```
-BACKEND:
-[ ] Vulnerability model created (casts: references→array, cvss_score→float)
-[ ] VulnerabilityResource created (class_basename not needed here)
-[ ] VulnerabilityController created (index + show)
-[ ] SecurityChecklist model created
-[ ] SecurityChecklistResource created
-[ ] SecurityChecklistController created (index only)
-[ ] AuditLogResource created (class_basename for auditable_type)
-[ ] AuditLogController created (read-only index with filters)
-[ ] AgentController created (register + ingest)
-[ ] routes/api.php — complete, all routes present
-[ ] php artisan serve — no errors on startup
-[ ] All 10 backend verification endpoints return 200
-[ ] POST /api/agent/register → returns token
-[ ] POST /api/agent/events/bulk with Bearer token → { created: N }
-
-FRONTEND:
-[ ] Sidebar.jsx — 7 nav links + async logout fixed
-[ ] App.jsx — all 8 page imports, /incidents/:id route added
-[ ] Toast.jsx — created
-[ ] IncidentDetail.jsx — created (params, timeline, add note, status change)
-[ ] AuditLogs.jsx — created (grouped by action, old→new diff)
-[ ] Vulnerabilities.jsx — created (expandable rows, severity filter)
-[ ] Checklist.jsx — created (grouped by category, expand guidance)
-[ ] Incidents.jsx — incident_number cell is clickable link
-
-SERVICES RUNNING:
-[ ] php artisan serve --port=8000
-[ ] php artisan queue:work
-[ ] ollama serve (optional — only for live AI test)
-[ ] npm run dev
-
-END-TO-END:
-[ ] All 9 flows in test walkthrough pass
-[ ] No red console errors in browser
-[ ] Dashboard stats match seeded data counts
-[ ] Incident detail shows seeded investigation notes
-[ ] Audit trail shows 8 seeded entries
-[ ] Logout clears session properly
+  Click Logout → /login
+  Navigate to /dashboard manually → back to /login ✓
 ```
 
 ---
 
-## What You Now Have — MVP Summary
+## FSD Roadmap — Phase 2 and Beyond
 
 ```
-SentinelForge MVP (Day 1-3 complete):
-┌──────────────────────────────────────────────────────────────┐
-│  Auth: Login / Register / Session / Logout                   │
-│  Dashboard: 6 live stat cards                                 │
-│  Security Events: List + severity filter + pagination         │
-│  Incidents: List + create + status workflow                   │
-│  Incident Detail: Timeline + investigation notes + status     │
-│  AI Analysis: Submit + queue + poll + result display          │
-│  Audit Trail: Immutable log of all changes                    │
-│  Vulnerabilities: 6 real CVEs + expandable detail             │
-│  Checklist: 10 hardening controls grouped by category         │
-│  Agent Endpoint: Register machine + bulk event ingest         │
-└──────────────────────────────────────────────────────────────┘
-13 tables in DB, 17 security events, 5 incidents, 7 investigations,
-6 CVEs, 10 checklist items, 4 AI analyses, 8 audit log entries.
-All seeded. All queryable. All showing in dashboard.
-```
+PHASE 2 — Detection + Real Product
+─────────────────────────────────────────────────────────────
+  Detection Rules Engine:
+    - detection_rules table: event_type, threshold, window_seconds, severity, action
+    - RuleEngine service: runs after each agent batch
+    - Auto-create Incidents when threshold exceeded
+    - Examples:
+        5 failed_login from same IP in 60s → critical incident
+        1 lsass_access event → critical incident immediately
+        100 file_rename in 30s → critical (ransomware pattern)
 
----
+  Client Agent EXE:
+    - Python reading Windows Event Log (win32evtlog)
+    - Runs as Windows Service (pywin32)
+    - Sends to POST /api/agent/events/bulk every 30s
+    - Bearer token stored encrypted via DPAPI
+    - Installer: Inno Setup (.exe)
 
-## Phase 2 — What Comes Next
+  Real-time Push:
+    - Laravel Reverb (WebSocket)
+    - Browser notification on critical incident
+    - Email via Laravel Mail
 
-After MVP is working, Phase 2 turns it into a real product:
+  RBAC Enforcement:
+    - admin = full access
+    - analyst = read + create incidents/notes + run AI
+    - viewer = read-only
+    - Use existing roles/permissions schema
 
-```
-DETECTION ENGINE (most important):
-  - detection_rules table: event_type, threshold, window, severity, action
-  - RuleEngine service: runs after each event batch
-  - Auto-creates Incidents when threshold exceeded
-  - Rule examples:
-    → 5 failed_login in 60s from same IP → create critical incident
-    → 1 lsass_access event → create critical incident immediately
-    → 100 file_renames in 30s → create critical incident (ransomware)
+  Labs + Training:
+    - LabController (index, show, run)
+    - AutomationService queues lab execution job
+    - Frontend: Labs page with scenario cards
 
-CLIENT AGENT EXE (the actual product):
-  - Python script reading Windows Event Log (win32evtlog)
-  - Runs as Windows Service (pywin32)
-  - Sends to POST /api/agent/events/bulk every 30 seconds
-  - Uses token stored encrypted via DPAPI
-  - Installer: Inno Setup or NSIS
-  - Target: .exe that IT admin runs once on each machine
+  Threat Intelligence:
+    - IP check vs AbuseIPDB (free tier API)
+    - Auto-elevate severity if IP is flagged
+    - CrowdSec community feed integration
 
-REAL-TIME ALERTS:
-  - Laravel Reverb (WebSockets) instead of polling
-  - Browser notification when new critical incident created
-  - Email notification via Laravel Mail
+PHASE 3 — Scale + Compliance
+─────────────────────────────────────────────────────────────
+  Multi-tenancy:
+    - organizations table
+    - All queries scoped to organization_id
+    - Per-org Ollama model config
 
-MULTI-TENANCY:
-  - organizations table
-  - All queries scoped to organization_id
-  - Each customer sees only their data
-  - This is what makes the product scalable
+  PDF Reports:
+    - Weekly auto-generated (scheduler)
+    - Incident report with MITRE mapping
+    - Checklist completion status
+    - Used for cyber insurance
 
-THREAT INTELLIGENCE:
-  - Check event IP against AbuseIPDB API (free tier)
-  - Auto-elevate severity if IP is in known bad list
-  - CrowdSec integration for community threat feeds
+  UEBA (User Behavior Analytics):
+    - UserBaseline table (normal login hours, known IPs)
+    - Score each event against baseline
+    - Alert on anomalous behavior
 
-UEBA (User Behavior):
-  - UserBaseline table (login hours, known IPs)
-  - Score each event against baseline
-  - Alert on anomalous user behavior
+  mTLS for Agent:
+    - Client certificate on each agent machine
+    - Mutual TLS authentication (not just Bearer token)
+    - Revoke by revoking cert, not just deleting token
 
-PDF REPORTS:
-  - Weekly summary auto-generated every Monday 6 AM
-  - Incident report with timeline + MITRE mapping
-  - Compliance checklist completion status
-  - Used for cyber insurance requirements
-
-HARDENING:
-  - Rate limit agent ingest (per token: 500 events/minute)
-  - HMAC signature verification on agent requests
-  - mTLS for agent connections (Phase 3)
-  - IP allowlist for agent tokens (registered IP must match)
+  Hardening:
+    - Rate limit agent ingest per token
+    - HMAC-SHA256 request signing on agent
+    - IP allowlist per token (registered IP must match)
+    - Webhook alerts to Slack/PagerDuty
 ```
 
 ---
 
-*Day 3 complete = MVP complete = ready to show to first customer.*  
-*Phase 2 = detection rules engine + client exe + real-time alerts = sellable product.*
+## Quick Reference — All API Endpoints
+
+```
+PUBLIC:
+  POST /api/register
+  POST /api/login
+
+AUTH REQUIRED (session OR Bearer token):
+  GET  /api/user
+  POST /api/logout
+
+  GET  /api/dashboard/stats
+
+  GET  /api/security-events            ?severity= &event_type= &per_page=
+  POST /api/security-events
+  GET  /api/security-events/{id}
+
+  GET  /api/incidents                  ?status= &severity=
+  POST /api/incidents
+  GET  /api/incidents/{id}             → includes investigations[]
+  PUT  /api/incidents/{id}
+
+  GET  /api/incidents/{id}/investigations
+  POST /api/incidents/{id}/investigations
+  GET  /api/investigations/{id}
+
+  GET  /api/ai-analyses                ?per_page=
+  POST /api/ai-analyses                body: {analysis_type, input:{prompt}, security_event_id?, incident_id?}
+  GET  /api/ai-analyses/{id}
+
+  GET  /api/audit-logs                 ?action= &model=
+  GET  /api/vulnerabilities            ?severity=
+  GET  /api/vulnerabilities/{id}
+  GET  /api/checklists
+
+  POST /api/agent/register             body: {machine_name, machine_ip}
+  POST /api/agent/events/bulk          body: {events:[...]} — Bearer token auth
+```
+
+---
+
+*Day 3 = 4 missing pages built + Sidebar/App.jsx wired + AiAnalysisController bug fixed = MVP complete.*  
+*Run all 9 E2E flows. If all pass: MVP is shippable.*

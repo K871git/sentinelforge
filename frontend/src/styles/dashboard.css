@@ -544,8 +544,8 @@
   border: 1px solid var(--glass-border);
   border-top-color: var(--glass-border-top);
   border-radius: var(--radius-md);
-  padding: 24px;
-  margin-bottom: 24px;
+  padding: 20px;
+  margin-bottom: 16px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -783,9 +783,9 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 /* ── Racing Pie — modern thin-ring segment chart ───────────────── */
 .racing-pie-wrap {
   position: relative;
-  width: 220px;
-  height: 220px;
-  margin: 0 auto 12px;
+  width: 180px;
+  height: 180px;
+  margin: 0 auto 10px;
 }
 
 .racing-pie-center {
@@ -800,7 +800,7 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 }
 
 .racing-pie-total {
-  font-size: 36px;
+  font-size: 28px;
   font-weight: var(--fw-bold);
   color: var(--text-primary);
   line-height: 1;
@@ -904,8 +904,8 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 /* ── Dashboard Grids ──────────────────────────────────────────── */
 .db-grid {
   display: grid;
-  gap: 20px;
-  margin-bottom: 20px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
 .db-grid--2-1 { grid-template-columns: 2fr 1fr; }
@@ -1070,11 +1070,18 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
   margin-top: 2px;
 }
 
-/* ── System Status Bar — single integrated glass strip ──────────── */
+/* ── System Status Bar — two thin separate glass cards ──────────── */
 .sys-status-bar {
   display: flex;
+  gap: 12px;
   align-items: stretch;
   margin-bottom: 20px;
+}
+
+.sys-info-card {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
   background: var(--glass-bg);
   backdrop-filter: blur(16px) saturate(var(--glass-saturate));
   -webkit-backdrop-filter: blur(16px) saturate(var(--glass-saturate));
@@ -1085,31 +1092,31 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
   box-shadow: var(--shadow-sm);
 }
 
-[data-theme="dark"] .sys-status-bar {
+[data-theme="dark"] .sys-info-card {
   background: rgba(4, 18, 34, 0.90);
   border-color: rgba(255,255,255,0.07);
   border-top-color: rgba(255,255,255,0.11);
 }
 
-.sys-status-metrics {
-  display: flex;
-  flex: 1;
-  align-items: stretch;
-}
-
-.sys-status-item {
+.sys-info-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 5px;
-  padding: 14px 24px;
+  gap: 4px;
+  padding: 11px 18px;
   flex: 1;
-  border-right: 1px solid var(--border);
-  min-width: 100px;
+  min-width: 86px;
 }
 
-.sys-status-label {
+.sys-info-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.sys-info-label {
   font-size: 9px;
   font-weight: var(--fw-semibold);
   color: var(--text-secondary);
@@ -1118,13 +1125,37 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
   white-space: nowrap;
   display: flex;
   align-items: center;
+  gap: 5px;
 }
 
-.sys-status-val {
+.sys-info-val {
   font-size: var(--fs-xl);
   font-weight: var(--fw-bold);
   line-height: 1;
   white-space: nowrap;
+}
+
+.sys-gauge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(16px) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-border-top);
+  border-radius: var(--radius-md);
+  padding: 10px 22px 8px;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+  gap: 1px;
+}
+
+[data-theme="dark"] .sys-gauge-card {
+  background: rgba(4, 18, 34, 0.90);
+  border-color: rgba(255,255,255,0.07);
+  border-top-color: rgba(255,255,255,0.11);
 }
 
 .sys-status-dot-live {
@@ -1143,25 +1174,13 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
   50%       { opacity: 0.35; }
 }
 
-.sys-status-gauge {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 28px 6px;
-  border-left: 1px solid var(--border);
-  min-width: 210px;
-  flex-shrink: 0;
-  gap: 1px;
-}
-
-/* ── Risk Gauge — compact half-circle, 170×102 ─────────────── */
+/* ── Risk Gauge — compact half-circle, 130×66 ─────────────── */
 .risk-gauge-wrap {
   position: relative;
   flex-shrink: 0;
   overflow: visible;
-  width: 170px;
-  height: 102px;
+  width: 130px;
+  height: 66px;
 }
 
 .risk-gauge-deco {
@@ -1175,7 +1194,7 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 
 .risk-gauge-center {
   position: absolute;
-  bottom: 10px;
+  bottom: 6px;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
@@ -1184,12 +1203,12 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
   align-items: center;
   pointer-events: none;
   white-space: nowrap;
-  gap: 2px;
+  gap: 1px;
   z-index: 2;
 }
 
 .risk-gauge-score {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: var(--fw-bold);
   line-height: 1;
   letter-spacing: var(--ls-tight);
@@ -1197,7 +1216,7 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 }
 
 .risk-gauge-lvl {
-  font-size: 9px;
+  font-size: 8px;
   font-weight: var(--fw-bold);
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -1211,7 +1230,7 @@ textarea.dash-input { resize: vertical; min-height: 80px; line-height: var(--lh-
 }
 
 @media (max-width: 768px) {
-  .sys-status-gauge { display: none; }
+  .sys-gauge-card { display: none; }
 }
 
 /* Risk score label colors */

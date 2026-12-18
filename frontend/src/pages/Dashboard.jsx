@@ -45,13 +45,13 @@ function timeAgo(dateStr) {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-/* ── Risk Gauge — compact half-circle, 170×102, tick ring ────────── */
-const RG_W    = 170
-const RG_H    = 102
-const RG_CX   = 85
-const RG_CY   = 90    // near bottom so half-arc crowns well
-const RG_OR   = 66    // outer radius
-const RG_IR   = 46    // inner radius (20px ring)
+/* ── Risk Gauge — compact half-circle, 130×66, tick ring ────────── */
+const RG_W    = 130
+const RG_H    = 66
+const RG_CX   = 65
+const RG_CY   = 60
+const RG_OR   = 50
+const RG_IR   = 34
 
 function RiskGauge({ score, level }) {
   const COLOR = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', minimal: '#22d3ee' }
@@ -63,8 +63,8 @@ function RiskGauge({ score, level }) {
   const ticks = Array.from({ length: 37 }, (_, i) => {
     const angle   = Math.PI * (1 - i / 36)
     const isMajor = i % 9 === 0
-    const r1 = RG_OR + 4
-    const r2 = r1 + (isMajor ? 10 : 4)
+    const r1 = RG_OR + 3
+    const r2 = r1 + (isMajor ? 8 : 3)
     return {
       x1: RG_CX + r1 * Math.cos(angle), y1: RG_CY - r1 * Math.sin(angle),
       x2: RG_CX + r2 * Math.cos(angle), y2: RG_CY - r2 * Math.sin(angle),
@@ -74,7 +74,6 @@ function RiskGauge({ score, level }) {
 
   return (
     <div className="risk-gauge-wrap">
-      {/* Tick ring */}
       <svg width={RG_W} height={RG_H} className="risk-gauge-deco">
         {ticks.map(({ x1, y1, x2, y2, isMajor }, i) => (
           <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
@@ -83,18 +82,6 @@ function RiskGauge({ score, level }) {
             strokeLinecap="round"
           />
         ))}
-        {/* Scale labels: 0, 50, 100 */}
-        {[0, 50, 100].map(v => {
-          const a = Math.PI * (1 - v / 100)
-          const r = RG_OR + 20
-          return (
-            <text key={v}
-              x={RG_CX + r * Math.cos(a)} y={RG_CY - r * Math.sin(a)}
-              textAnchor="middle" dominantBaseline="middle"
-              fontSize="7" fontWeight="600" fill="rgba(77,102,128,0.85)"
-            >{v}</text>
-          )
-        })}
       </svg>
 
       {/* Recharts: track + fill + inner echo */}
@@ -152,11 +139,11 @@ function ChartTooltip({ active, payload, label }) {
 }
 
 /* ── Racing Pie — full-circle thin-ring segment chart ─────────── */
-const RP_SIZE  = 220
-const RP_CX    = RP_SIZE / 2   // 110
-const RP_CY    = RP_SIZE / 2   // 110
-const RP_OUTER = 98
-const RP_INNER = 76             // 22 px ring width — fully rounded pills at cornerRadius 11
+const RP_SIZE  = 180
+const RP_CX    = RP_SIZE / 2   // 90
+const RP_CY    = RP_SIZE / 2   // 90
+const RP_OUTER = 78
+const RP_INNER = 58             // 20px ring width
 
 function RacingPie({ data, total, centerLabel }) {
   if (!data.length) return null
@@ -177,7 +164,7 @@ function RacingPie({ data, total, centerLabel }) {
           startAngle={90} endAngle={-270}
           innerRadius={RP_INNER} outerRadius={RP_OUTER}
           paddingAngle={data.length > 1 ? 5 : 0}
-          cornerRadius={11}
+          cornerRadius={9}
           dataKey="value" strokeWidth={0}
           animationBegin={0} animationDuration={900}
         >
@@ -220,7 +207,7 @@ export default function Dashboard() {
         api.get('/api/dashboard/stats'),
         api.get('/api/security-events?per_page=100'),
         api.get('/api/incidents?per_page=50'),
-        api.get('/api/ai-analyses?per_page=5'),
+        api.get('/api/ai-analyses?per_page=50'),
       ])
       setStats(sRes.data.data ?? sRes.data)
       setEvents(eRes.data.data ?? [])
@@ -328,6 +315,33 @@ export default function Dashboard() {
     [incidents]
   )
 
+  const hostData = useMemo(() => {
+    const c = {}
+    events.forEach(ev => {
+      if (!ev.source_host) return
+      c[ev.source_host] = (c[ev.source_host] || 0) + 1
+    })
+    return Object.entries(c)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, count]) => ({ name, count }))
+      .reverse()
+  }, [events])
+
+  const analysisTypeData = useMemo(() => {
+    const c = {}
+    analyses.forEach(a => {
+      if (!a.analysis_type) return
+      const t = a.analysis_type.replace(/_/g, ' ')
+      c[t] = (c[t] || 0) + 1
+    })
+    return Object.entries(c)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, value]) => ({ name, value }))
+      .reverse()
+  }, [analyses])
+
   const riskScore = useMemo(() => {
     if (!stats) return 0
     const critical = stats.critical_events || 0
@@ -359,37 +373,38 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* ── System Status Bar ─────────────────────────────────── */}
+      {/* ── System Status Bar — left info + right gauge ─────── */}
       <div className="sys-status-bar">
-        <div className="sys-status-metrics">
-          <div className="sys-status-item">
-            <span className="sys-status-label">
-              <span className="sys-status-dot-live" style={{ marginRight: 5 }} />Detection
+        <div className="sys-info-card">
+          <div className="sys-info-item">
+            <span className="sys-info-label">
+              <span className="sys-status-dot-live" />Detection
             </span>
-            <strong className="sys-status-val" style={{ color: 'var(--success)' }}>ACTIVE</strong>
+            <strong className="sys-info-val" style={{ color: 'var(--success)' }}>ACTIVE</strong>
           </div>
-          <div className="sys-status-item">
-            <span className="sys-status-label">Open / Invest.</span>
-            {(() => {
-              const n = (stats?.open_incidents || 0) + (stats?.investigating || 0)
-              return (
-                <strong className="sys-status-val" style={{ color: n > 0 ? 'var(--sev-critical)' : 'var(--success)' }}>
-                  {n}
-                </strong>
-              )
-            })()}
+          <div className="sys-info-divider" />
+          {(() => {
+            const n = (stats?.open_incidents || 0) + (stats?.investigating || 0)
+            return (
+              <div className="sys-info-item">
+                <span className="sys-info-label">Open / Invest.</span>
+                <strong className="sys-info-val" style={{ color: n > 0 ? 'var(--sev-critical)' : 'var(--success)' }}>{n}</strong>
+              </div>
+            )
+          })()}
+          <div className="sys-info-divider" />
+          <div className="sys-info-item">
+            <span className="sys-info-label">Events (14d)</span>
+            <strong className="sys-info-val" style={{ color: 'var(--accent)' }}>{stats?.total_events ?? '—'}</strong>
           </div>
-          <div className="sys-status-item">
-            <span className="sys-status-label">Events (14d)</span>
-            <strong className="sys-status-val" style={{ color: 'var(--accent)' }}>
-              {stats?.total_events ?? '—'}
-            </strong>
+          <div className="sys-info-divider" />
+          <div className="sys-info-item">
+            <span className="sys-info-label">AI Analyses</span>
+            <strong className="sys-info-val" style={{ color: '#6366f1' }}>{stats?.ai_analyses ?? '—'}</strong>
           </div>
         </div>
-        <div className="sys-status-gauge">
-          <span className="sys-status-label" style={{ textAlign: 'center', marginBottom: 2 }}>
-            Environment Risk
-          </span>
+        <div className="sys-gauge-card">
+          <span className="sys-info-label" style={{ marginBottom: 3 }}>Environment Risk</span>
           <RiskGauge score={riskScore} level={riskLevel} />
         </div>
       </div>
@@ -423,7 +438,7 @@ export default function Dashboard() {
               <span className="live-badge">● LIVE</span>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={200}>
+          <ResponsiveContainer width="100%" height={165}>
             <AreaChart data={trendData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="gCrit" x1="0" y1="0" x2="0" y2="1">
@@ -502,7 +517,7 @@ export default function Dashboard() {
           <h2 className="dash-panel-title">Top Event Types</h2>
           {typeData.length === 0
             ? <p className="dash-table-empty">No events.</p>
-            : <ResponsiveContainer width="100%" height={260}>
+            : <ResponsiveContainer width="100%" height={200}>
                 <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 32, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} tick={{ fill: axisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
@@ -511,6 +526,51 @@ export default function Dashboard() {
                   <Bar dataKey="count" name="Events" radius={[0, 4, 4, 0]} maxBarSize={18}>
                     {typeData.map((_, i) => (
                       <Cell key={i} fill={`rgba(59,130,246,${0.4 + (i / typeData.length) * 0.6})`} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+          }
+        </div>
+
+      </div>
+
+      {/* ── Row: Top Hosts + AI Analysis Activity ──────────── */}
+      <div className="db-grid db-grid--1-1">
+
+        <div className="dash-panel">
+          <h2 className="dash-panel-title">Top Affected Hosts</h2>
+          {hostData.length === 0
+            ? <p className="dash-table-empty">No host data in events.</p>
+            : <ResponsiveContainer width="100%" height={170}>
+                <BarChart data={hostData} layout="vertical" margin={{ top: 0, right: 32, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
+                  <XAxis type="number" allowDecimals={false} tick={{ fill: axisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: axisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)' }} />
+                  <Bar dataKey="count" name="Events" radius={[0, 4, 4, 0]} maxBarSize={16}>
+                    {hostData.map((_, i) => (
+                      <Cell key={i} fill={`rgba(239,68,68,${0.35 + (i / hostData.length) * 0.65})`} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+          }
+        </div>
+
+        <div className="dash-panel">
+          <h2 className="dash-panel-title">AI Analysis by Type</h2>
+          {analysisTypeData.length === 0
+            ? <p className="dash-table-empty">No analyses yet.</p>
+            : <ResponsiveContainer width="100%" height={170}>
+                <BarChart data={analysisTypeData} layout="vertical" margin={{ top: 0, right: 32, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
+                  <XAxis type="number" allowDecimals={false} tick={{ fill: axisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="name" width={130} tick={{ fill: axisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)' }} />
+                  <Bar dataKey="value" name="Analyses" radius={[0, 4, 4, 0]} maxBarSize={16}>
+                    {analysisTypeData.map((_, i) => (
+                      <Cell key={i} fill={`rgba(99,102,241,${0.35 + (i / analysisTypeData.length) * 0.65})`} />
                     ))}
                   </Bar>
                 </BarChart>
