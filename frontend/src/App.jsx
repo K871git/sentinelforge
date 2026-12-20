@@ -1,17 +1,16 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
+import { useTheme } from './hooks/useTheme'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
-import { useTheme } from './hooks/useTheme'
+import Dashboard from './pages/Dashboard'
+import SecurityEvents from './pages/SecurityEvents'
+import Incidents from './pages/Incidents'
+import AiAnalysis from './pages/AiAnalysis'
 
-function PlaceholderDashboard() {
-  return (
-    <div style={{ background: '#0f172a', minHeight: '100vh', color: '#e2e8f0', padding: 40 }}>
-      <h1 style={{ color: '#38bdf8' }}>◈ SentinelForge</h1>
-      <p style={{ color: '#94a3b8' }}>Day 1 complete — Dashboard coming in Day 2.</p>
-    </div>
-  )
+function Protected({ children }) {
+  return <ProtectedRoute>{children}</ProtectedRoute>
 }
 
 function AppInner() {
@@ -21,15 +20,13 @@ function AppInner() {
       <Routes>
         <Route path="/login"    element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <PlaceholderDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+
+        <Route path="/dashboard"       element={<Protected><Dashboard /></Protected>} />
+        <Route path="/security-events" element={<Protected><SecurityEvents /></Protected>} />
+        <Route path="/incidents"       element={<Protected><Incidents /></Protected>} />
+        <Route path="/ai-analysis"     element={<Protected><AiAnalysis /></Protected>} />
+
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
   )
