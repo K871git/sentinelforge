@@ -1,0 +1,843 @@
+================================================================================
+  SENTINELFORGE — COMPLETE PROJECT CONTEXT
+  For: Portfolio, CEO/Recruiter Review, AI Handoff
+  Last Updated: December 2026
+  Author: Kishor
+  Git Branch: task/backend (active development)
+================================================================================
+
+
+────────────────────────────────────────────────────────────────────────────────
+  1. WHAT IS SENTINELFORGE?
+────────────────────────────────────────────────────────────────────────────────
+
+SentinelForge is a full-stack cybersecurity operations platform built for
+small-to-mid-size businesses that need enterprise-grade security monitoring
+without enterprise-grade cost or complexity.
+
+The core problem it solves:
+  - SMBs get breached but cannot afford a SIEM (Security Information and Event
+    Management) system like Splunk ($50k+/year) or CrowdStrike ($100k+/year)
+  - They have no centralized place to see what's happening across all PCs
+  - No audit trail for compliance (cyber insurance, ISO 27001, SOC 2)
+  - No AI-powered threat analysis available at their budget
+
+SentinelForge fills that gap: a self-hosted, AI-powered security dashboard
+that an IT admin can deploy on their own server and start monitoring all
+company machines within hours.
+
+Target users:
+  - IT admins and security analysts at SMBs (10-500 employees)
+  - MSSPs (Managed Security Service Providers) managing multiple clients
+  - Organizations requiring basic compliance audit trails
+
+Value proposition:
+  - Self-hosted = data never leaves company servers
+  - AI-powered = Ollama LLM runs locally, no OpenAI/cloud AI cost
+  - Agent-based = lightweight Python exe installs on each Windows machine
+  - Full audit trail = every action logged, immutable, chain-of-custody ready
+  - MITRE ATT&CK mapped = industry-standard threat classification
+
+
+────────────────────────────────────────────────────────────────────────────────
+  2. TECHNICAL STACK — COMPLETE
+────────────────────────────────────────────────────────────────────────────────
+
+BACKEND:
+  Framework:       Laravel 13 (PHP 8.3)
+  Auth:            Laravel Sanctum — dual mode: SPA session + Bearer token
+  Database:        MySQL 8.x
+  Queue:           Redis + Laravel Horizon (AI job processing)
+  AI Engine:       Ollama (self-hosted LLM — llama3 / mistral)
+  API Style:       RESTful JSON API, versioned under /api/v1
+  Pattern:         Controller → Service → Model (thin controllers, fat services)
+  Validation:      FormRequest classes (7 request classes)
+  Resources:       Laravel API Resources (8 transformer classes)
+  Observers:       Eloquent Observer pattern for automatic audit logging
+  Jobs:            RunAiAnalysis (queued, 3 retries, 180s timeout)
+  CORS:            configured for localhost:5173 (dev) → production domain
+  Auth Middleware: auth:sanctum handles both session cookie AND Bearer token
+
+FRONTEND:
+  Framework:       React 18 (Vite 5)
+  Routing:         React Router v6 (BrowserRouter, nested protected routes)
+  Charts:          Recharts v3.11.3 (AreaChart, BarChart, PieChart, RadialBar)
+  HTTP Client:     Axios (withCredentials:true, CSRF interceptor)
+  State:           React Context API (AuthContext) + useState/useEffect
+  Performance:     useMemo for all chart data computation
+  Styling:         Pure CSS with CSS custom properties (no Tailwind, no MUI)
+  Theme System:    CSS variables on html[data-theme="dark/light"]
+  Portal:          createPortal for ThreatDrawer (escapes z-index stacking)
+
+AGENT (CLIENT EXE — planned, Phase 2):
+  Language:        Python 3.x
+  Windows APIs:    win32evtlog (Windows Event Log reading)
+  Service:         pywin32 (runs as Windows Service)
+  Packaging:       PyInstaller → .exe
+  Installer:       Inno Setup
+  Token Storage:   DPAPI (Windows Data Protection API) encryption at rest
+  Communication:   HTTPS POST to /api/agent/events/bulk every 30 seconds
+
+INFRASTRUCTURE (self-hosted deployment):
+  Web Server:      Nginx (reverse proxy)
+  PHP:             PHP-FPM 8.3
+  Process Manager: Supervisor (queue:work + horizon)
+  SSL:             Let's Encrypt / internal CA
+  OS:              Ubuntu 22.04 LTS
+
+DEV ENVIRONMENT:
+  Backend:         php artisan serve --port=8000
+  Frontend:        npm run dev (Vite dev server, port 5173)
+  Queue:           php artisan queue:work
+  AI:              ollama serve
+  DB Seed:         php artisan migrate:fresh --seed
+
+
+────────────────────────────────────────────────────────────────────────────────
+  3. SYSTEM ARCHITECTURE
+────────────────────────────────────────────────────────────────────────────────
+
+REQUEST FLOW — Browser (SPA):
+  React App (port 5173)
+    → GET /sanctum/csrf-cookie          ← sets XSRF-TOKEN cookie
+    → POST /api/login                   ← sets laravel_session (HttpOnly)
+    → GET /api/dashboard/stats          ← axios sends session cookie auto
+    → Sanctum reads session → auth()->user() resolved
+    → Controller → Service → Model → Resource → JSON
+
+REQUEST FLOW — Agent EXE:
+  Python Agent (each client PC)
+    → POST /api/agent/register          ← admin does this once, gets Bearer token
+    → POST /api/agent/events/bulk       ← Bearer token in Authorization header
+    → Sanctum reads token → auth()->user() resolved
+    → AgentController → DB::table()->insert() (bulk, bypasses observers)
+    → Response: { created: N }
+
+AI ANALYSIS FLOW:
+  Frontend submits prompt
+    → POST /api/ai-analyses             ← creates record (status=pending)
+    → AiAnalysisService::create()       ← dispatches RunAiAnalysis job
+    → Response 201 immediately          ← HTTP returns fast
+    → Background: RunAiAnalysis job
+        → OllamaService::analyze()      ← HTTP to localhost:11434
+        → Ollama (llama3) generates     ← 10-60 seconds
+        → Update analysis record        ← status=completed, result={text:"..."}
+    → Frontend polls GET /api/ai-analyses/{id} every 3 seconds
+    → Status changes to completed → result_text shown
+
+AUDIT LOG FLOW (Observer pattern):
+  Any Eloquent event (created/updated/deleted) on observed models
+    → IncidentObserver or SecurityEventObserver fires
+    → Writes to audit_logs table: action, old_values, new_values, user_id, IP
+    → Agent bulk insert BYPASSES observers (by design — no 100 logs per batch)
+
+CONTROLLER PATTERN (service layer — not standard MVC):
+  HTTP Request
+    ↓ FormRequest (validates — 422 on fail)
+    ↓ Controller (1 job: receive input, return output)
+    ↓ Service (business logic: generate numbers, scope queries, dispatch jobs)
+    ↓ Model / Eloquent (DB queries)
+    ↓ Resource (transform output — strip internals, format dates, computed fields)
+    ↓ JSON Response
+
+
+────────────────────────────────────────────────────────────────────────────────
+  4. DATABASE SCHEMA — ALL 15 TABLES
+────────────────────────────────────────────────────────────────────────────────
+
+CORE AUTH:
+  users
+    id, name, email, password(hashed), is_active, last_login_at, timestamps
+    Hidden: password, remember_token
+
+  roles
+    id, name, slug, description, timestamps
+    Seeded: admin, analyst, viewer
+
+  permissions
+    id, name, slug, description, timestamps
+
+  role_user           (pivot)
+    user_id → users, role_id → roles
+
+  permission_role     (pivot)
+    role_id → roles, permission_id → permissions
+
+CORE SECURITY:
+  security_events
+    id, user_id(FK), event_type, severity(low/medium/high/critical),
+    source, action, description, ip_address, user_agent,
+    metadata(json), occured_at(datetime)      ← NOTE: single 'r' typo in column name
+    Indexes: event_type, severity, source, occured_at, [user_id+occured_at]
+
+  incidents
+    id, incident_number(unique, e.g. INC-00001), title, description,
+    severity, status(open/investigating/resolved),
+    security_event_id(FK nullable), reported_by(FK→users), assigned_to(FK→users),
+    detected_at, resolved_at, timestamps
+    Indexes: [status+severity], detected_at
+
+  incident_investigations
+    id, incident_id(FK cascade), investigator_id(FK→users),
+    activity_type, notes, findings, status, timestamps
+    Indexes: [incident_id+created_at], investigator_id
+
+INTELLIGENCE & ANALYSIS:
+  ai_analyses
+    id, user_id(FK), security_event_id(FK nullable), incident_id(FK nullable),
+    analysis_type, model_name, status(pending/processing/completed/failed),
+    input(json: {prompt:"..."}), result(json: {text:"..."}),
+    error_message, started_at, completed_at, timestamps
+    Indexes: [status+created_at], [analysis_type+created_at]
+
+  vulnerabilities
+    id, cve_id(unique, e.g. CVE-2021-44228), title, description,
+    severity, cvss_score(float), affected_product, affected_version,
+    remediation, references(json array), published_at, timestamps
+    Seeded: 6 real CVEs sorted by CVSS score descending
+    Indexes: severity, published_at
+
+  security_checklists
+    id, checklist_key(unique), category, title, description,
+    guidance, severity, is_active(boolean), sort_order(int), timestamps
+    Seeded: 10 hardening controls grouped by category
+    Indexes: [category+is_active]
+
+  audit_logs
+    id, user_id(FK), action(created/updated/deleted),
+    auditable_type(e.g. App\Models\Incident), auditable_id,
+    old_values(json), new_values(json), ip_address, user_agent,
+    created_at    ← NO updated_at column (append-only by design)
+    Indexes: [auditable_type+auditable_id], [user_id+created_at], action
+
+PHASE 2 TABLES (schema exists, no frontend yet):
+  labs
+    id, lab_key(unique), title, description, category, difficulty,
+    instructions, configuration(json), is_active, created_by(FK), timestamps
+    Purpose: training scenarios (simulate brute force, ransomware, etc.)
+
+  automation_runs
+    id, user_id(FK), lab_id(FK), operation, status,
+    input(json), result(json), error_message, started_at, completed_at, timestamps
+    Purpose: execution history of lab scenarios / automated remediation
+
+  reports
+    id, ... (migration exists, full schema to be designed in Phase 2)
+    Purpose: auto-generated PDF/HTML compliance reports
+
+LARAVEL INTERNALS:
+  cache, jobs, personal_access_tokens (Sanctum), failed_jobs
+
+RELATIONSHIPS:
+  users → security_events (1:many)
+  users → incidents as reported_by (1:many)
+  users → incidents as assigned_to (1:many)
+  users → incident_investigations (1:many)
+  users → ai_analyses (1:many)
+  users → audit_logs (1:many)
+  users → roles (many:many via role_user)
+  roles → permissions (many:many via permission_role)
+  security_events → incidents (1:many)
+  security_events → ai_analyses (1:many)
+  incidents → incident_investigations (1:many, cascade delete)
+  incidents → ai_analyses (1:many)
+  audit_logs → (polymorphic: SecurityEvent, Incident, etc.)
+  labs → automation_runs (1:many)
+
+
+────────────────────────────────────────────────────────────────────────────────
+  5. CURRENT BUILD STATE
+────────────────────────────────────────────────────────────────────────────────
+
+BACKEND — 100% COMPLETE:
+  [✓] Auth API (register, login, logout, user)
+  [✓] Security Events API (index, store, show + observer)
+  [✓] Incidents API (index, store, show, update + observer)
+  [✓] Investigations API (nested under incidents)
+  [✓] AI Analysis API (submit + queue job + Ollama integration)
+  [✓] Audit Logs API (read-only, polymorphic)
+  [✓] Vulnerabilities API (read-only, ordered by CVSS score)
+  [✓] Security Checklist API (read-only, ordered by sort_order)
+  [✓] Agent API (register machine + bulk ingest up to 500 events)
+  [✓] Service layer (8 services)
+  [✓] Form Request validation (7 classes)
+  [✓] API Resources (8 transformer classes)
+  [✓] Observers (SecurityEventObserver + IncidentObserver)
+  [✓] Queue Job (RunAiAnalysis: 3 retries, 180s timeout)
+  [✓] CORS configuration
+  [✓] 19 migrations, 14 seeders
+  [✓] Roles/Permissions schema (not enforced — Phase 2)
+
+  KNOWN BUG: AiAnalysisController has hardcoded user_id=1
+    Fix: change `1` to `auth()->id()` in index() and show()
+
+FRONTEND — 60% COMPLETE:
+  [✓] Login page (glassmorphic design, animated)
+  [✓] Register page
+  [✓] AuthContext (login, logout, register, session persistence)
+  [✓] Axios config (withCredentials, CSRF interceptor)
+  [✓] ProtectedRoute (redirects to /login if unauthenticated)
+  [✓] Layout (Sidebar + Topbar, collapsible, responsive)
+  [✓] Theme toggle (dark/light, CSS variables, persisted)
+  [✓] ThreatDrawer (MITRE inference, portal, animated slide-in)
+  [✓] SeverityBadge component
+  [✓] useTheme hook + usePolling hook
+  [✓] Dashboard (681 lines, 14 metrics/charts)
+        - 6 stat cards (events, incidents, AI, risk)
+        - System status bar (two glass cards + risk gauge)
+        - Half-circle risk gauge (custom SVG with tick marks)
+        - 14-day stacked area chart (critical/high/medium/low)
+        - Racing pie chart (incident status breakdown)
+        - Severity distribution donut
+        - Top event types horizontal bar chart
+        - Top affected hosts bar chart
+        - AI Analysis by type bar chart
+        - Critical incidents table
+        - AI Queue monitor with 3s polling
+        - 30s auto-refresh + manual refresh button
+  [✓] Security Events page (table, severity filter, pagination, ThreatDrawer)
+  [✓] Incidents page (list, create form, inline Investigate/Resolve actions)
+  [✓] AI Analysis page (submit, 3s polling, history list, ThreatDrawer)
+
+  [✗] IncidentDetail page (/incidents/:id) — MISSING
+  [✗] AuditLogs page (/audit-logs) — MISSING
+  [✗] Vulnerabilities page (/vulnerabilities) — MISSING
+  [✗] Checklist page (/checklist) — MISSING
+  [✗] Sidebar: 3 nav links missing (Vulnerabilities, Checklist, Audit Trail)
+  [✗] App.jsx: 4 routes missing
+  [✗] Incidents page: incident_number not clickable (no navigate to detail)
+
+
+────────────────────────────────────────────────────────────────────────────────
+  6. ALL API ENDPOINTS — COMPLETE REFERENCE
+────────────────────────────────────────────────────────────────────────────────
+
+PUBLIC (no auth):
+  POST /api/register              body: {name, email, password, password_confirmation}
+  POST /api/login                 body: {email, password}
+
+AUTH REQUIRED — session cookie OR Bearer token (Sanctum dual auth):
+
+  GET  /api/user
+  POST /api/logout
+
+  GET  /api/dashboard/stats
+       returns: {total_events, critical_events, open_incidents,
+                 investigating, ai_analyses, audit_logs}
+
+  GET  /api/security-events       ?severity= &event_type= &per_page= &page=
+  POST /api/security-events       body: {event_type, severity, source, action,
+                                         occured_at, ip_address?, description?,
+                                         metadata?}
+  GET  /api/security-events/{id}
+
+  GET  /api/incidents             ?status= &severity= &page=
+  POST /api/incidents             body: {title, severity, detected_at,
+                                         description?, security_event_id?,
+                                         assigned_to?}
+  GET  /api/incidents/{id}        → includes investigations[], securityEvent,
+                                       reporter, assignee
+  PUT  /api/incidents/{id}        body: {status?, title?, description?, ...}
+
+  GET  /api/incidents/{id}/investigations
+  POST /api/incidents/{id}/investigations
+                                  body: {activity_type, notes, findings?}
+  GET  /api/investigations/{id}
+
+  GET  /api/ai-analyses           ?page= &per_page=
+  POST /api/ai-analyses           body: {
+                                    analysis_type: "threat_analysis",
+                                    input: { prompt: "question min 10 chars" },
+                                    security_event_id?: int,
+                                    incident_id?: int
+                                  }
+  GET  /api/ai-analyses/{id}      → result_text from result.text column
+
+  GET  /api/audit-logs            ?action= &model= &page=
+                                  model filter matches auditable_type (partial)
+
+  GET  /api/vulnerabilities       ?severity= &page=
+                                  ordered by cvss_score DESC
+  GET  /api/vulnerabilities/{id}
+
+  GET  /api/checklists            ordered by sort_order ASC, is_active=true
+
+  POST /api/agent/register        body: {machine_name, machine_ip}
+                                  returns: {token, machine_name}
+                                  SESSION AUTH only (admin login required)
+
+  POST /api/agent/events/bulk     body: {events: [ array of up to 500 events ]}
+                                  BEARER TOKEN (agent exe — no browser/session)
+                                  each event: {event_type, severity, source,
+                                               action, occured_at, ip_address?,
+                                               description?, metadata?}
+
+
+────────────────────────────────────────────────────────────────────────────────
+  7. SECURITY DECISIONS — WHY EACH CHOICE WAS MADE
+────────────────────────────────────────────────────────────────────────────────
+
+AUTH MECHANISM — Sanctum over JWT
+  Sanctum sessions are stored server-side. Admin can revoke instantly.
+  JWT is stateless — a stolen JWT remains valid until expiry even after logout.
+  For a security product, revocability is non-negotiable.
+
+TOKEN STORAGE — HttpOnly session cookie (not localStorage)
+  localStorage is accessible via JavaScript. Any XSS vulnerability → token stolen.
+  HttpOnly cookies are invisible to JavaScript — XSS-proof by browser design.
+  Agent tokens stored encrypted on disk via Windows DPAPI (OS-level encryption).
+
+DUAL AUTH — Same middleware for SPA and agent
+  auth:sanctum checks session cookie first, then Bearer token header.
+  SPA uses cookies (browser). Agent exe uses Bearer token (no browser).
+  Zero additional middleware. Zero additional code paths.
+
+CSRF PROTECTION — XSRF-TOKEN cookie + Axios interceptor
+  GET /sanctum/csrf-cookie sets XSRF-TOKEN cookie.
+  Axios reads it and sets X-XSRF-TOKEN header on all mutating requests.
+  Without this: every POST/PUT/DELETE returns 419 Page Expired.
+
+BULK INSERT — DB::table()->insert() bypassing Eloquent
+  Agent sends 100 events every 30 seconds.
+  SecurityEvent::create() in a loop = 100 queries + 100 observer calls
+  = 100 audit log writes per batch × 40 machines = 4,000 writes/minute.
+  DB::table()->insert() = 1 query, no observers. Audit the batch, not each event.
+
+AUDIT LOG — Polymorphic observer pattern
+  One audit_logs table covers all models via auditable_type + auditable_id.
+  Alternative (separate tables per model) = 10+ identical tables.
+  Observer fires automatically on Eloquent events — zero controller code change.
+
+AUDIT LOG — Read-only API endpoint
+  No POST, no DELETE endpoint on /api/audit-logs.
+  An attacker who gains admin access cannot cover their tracks via the API.
+  Audit trail is chain-of-custody evidence. Deletion = evidence tampering.
+
+INCIDENT NUMBERING — INC-00001 format
+  Human-readable in reports, emails, Slack messages.
+  Integer ID leaks total count (INC #1000 tells outsiders you have 1000 incidents).
+  Generated in service layer: 'INC-' + str_pad(max_id + 1, 5, '0', STR_PAD_LEFT).
+
+AI — Self-hosted Ollama (not OpenAI/cloud)
+  Customer data (security events, incident details) never leaves the server.
+  No per-token API cost. No data retention concerns. No vendor dependency.
+  Trade-off: slower inference, requires GPU/CPU on server.
+
+QUEUE JOBS — Async AI, not synchronous
+  Ollama takes 10-60 seconds. Synchronous HTTP would hit 30s timeout.
+  Job dispatches instantly, HTTP returns 201. Frontend polls every 3 seconds.
+  Job retries 3 times on failure (Ollama restart, etc.)
+
+CONTROLLER PATTERN — Service layer
+  Controllers stay thin (1 responsibility: HTTP in → HTTP out).
+  Services are testable without HTTP context (can call from CLI, jobs, tests).
+  Prevents "fat controller" anti-pattern that grows unmaintainable at scale.
+
+FORM REQUESTS — Separate validation classes
+  7 FormRequest classes instead of $request->validate() inline.
+  Each request class is independently testable.
+  422 JSON error response is automatic — no try/catch in controllers.
+
+CORS — Explicit allowed_origins
+  Only localhost:5173 (dev) and production domain allowed.
+  Wildcard '*' would allow any origin to make credentialed requests.
+  supports_credentials: true required for session cookie to work cross-origin.
+
+occured_at COLUMN TYPO — Intentionally kept
+  Single 'r' typo exists in production migration.
+  Fixing requires ALTER TABLE or drop-recreate + data migration.
+  Consistency across codebase > correcting a name in production DB mid-dev.
+
+EXPANDABLE ROWS vs DETAIL PAGES — Vuln/Checklist vs Incidents
+  Vulnerabilities and Checklists = reference data. Admin reads, doesn't interact.
+  Expand-in-place UX is faster than navigating away and back.
+  Incidents = complex state machine (timeline, notes, status transitions).
+  Incidents need a full dedicated page for investigation workflow.
+
+createPortal — ThreatDrawer and future modals
+  Drawer rendered inside a component with overflow:hidden gets clipped.
+  Portal renders at document.body — escapes all CSS containment.
+  Correct z-index stacking across any parent component hierarchy.
+
+ThreatDrawer MITRE Inference — Client-side, not server-side
+  Mapping event_type → MITRE technique is deterministic (no ML needed).
+  Client-side = no extra API call. Instant display.
+  Phase 2: AI-confirmed MITRE IDs stored server-side per analysis result.
+
+useMemo — All chart data computation
+  200 events being grouped/sorted on every render = visible lag.
+  useMemo(() => {...}, [events]) = compute once, cache until events changes.
+  Rule: derive values → useMemo. Side effects → useEffect. Never swap them.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  8. FRONTEND ARCHITECTURE — COMPONENT MAP
+────────────────────────────────────────────────────────────────────────────────
+
+App (AuthProvider → BrowserRouter)
+  ├── /login → Login.jsx
+  ├── /register → Register.jsx
+  └── ProtectedRoute (checks AuthContext.user, redirects to /login if null)
+      └── Layout.jsx
+          ├── Sidebar.jsx (collapsible, 7 nav links, user avatar, logout)
+          ├── Topbar.jsx (page title, theme toggle, notifications)
+          └── Page Content:
+              ├── /dashboard         → Dashboard.jsx (681 lines, 14 charts)
+              ├── /security-events   → SecurityEvents.jsx
+              ├── /incidents         → Incidents.jsx
+              ├── /incidents/:id     → IncidentDetail.jsx [TO BUILD]
+              ├── /vulnerabilities   → Vulnerabilities.jsx [TO BUILD]
+              ├── /checklist         → Checklist.jsx [TO BUILD]
+              ├── /ai-analysis       → AiAnalysis.jsx
+              └── /audit-logs        → AuditLogs.jsx [TO BUILD]
+
+Shared Components:
+  ThreatDrawer.jsx   → portal, slides from right, handles events/incidents/analyses
+  SeverityBadge.jsx  → colored pill for low/medium/high/critical
+  ProtectedRoute.jsx → auth guard wrapper
+
+Hooks:
+  useTheme.js        → dark/light toggle, persists to html[data-theme]
+  usePolling.js      → interval-based API polling utility
+
+Context:
+  AuthContext.jsx    → user state, login(), logout(), register()
+  axios.js           → baseURL from env, withCredentials:true, CSRF interceptor
+
+CSS Architecture:
+  theme.css          → all CSS custom properties (--glass-bg, --border, --accent, etc.)
+  dashboard.css      → dashboard-specific classes
+  auth/Login.css     → login page specific
+  Rule: NO hardcoded colors in component styles. ALWAYS use CSS variables.
+  Dark mode: [data-theme="dark"] overrides CSS variables. No JS color switching.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  9. DASHBOARD — 14 METRICS/CHARTS DETAIL
+────────────────────────────────────────────────────────────────────────────────
+
+Stat Cards (top row, 4 cards):
+  Total Events (14d)    — count from security_events, 14-day window
+  Critical Events       — count where severity='critical'
+  Open Incidents        — count where status='open'
+  AI Analyses           — total ai_analyses count
+
+System Status Bar (glass card row):
+  Left card:
+    Detection ACTIVE    — always green, shows system is monitoring
+    Open / Invest.      — open_incidents + investigating count combined
+    Events (14d)        — same as stat card but compact
+    AI Analyses         — compact count
+  Right card:
+    Environment Risk    — half-circle gauge, 0-100 score
+                           score computed from: critical×10 + high×5 + open incidents×15
+
+Charts (Recharts):
+  14-day Event Trend    — AreaChart, stacked by severity (crit/high/med/low)
+  Incident Status       — PieChart (Racing Pie), open/investigating/resolved
+  Severity Distribution — PieChart donut, event count by severity
+  Top Event Types       — BarChart horizontal, top 6 event_type by count
+  Top Affected Hosts    — BarChart horizontal, top 6 source_host by event count
+  AI Analysis by Type   — BarChart horizontal, top 6 analysis_type by count
+
+Tables:
+  Critical Incidents    — 3 most critical open incidents, click → ThreatDrawer
+  AI Queue             — recent analyses, 3s polling, status chips
+
+Data fetching (single useEffect, Promise.all parallel):
+  GET /api/dashboard/stats
+  GET /api/security-events?per_page=200
+  GET /api/incidents?status=open&severity=critical&per_page=20
+  GET /api/ai-analyses?per_page=50
+
+Auto-refresh: 30 seconds (setInterval in useEffect)
+
+
+────────────────────────────────────────────────────────────────────────────────
+  10. SEEDED TEST DATA
+────────────────────────────────────────────────────────────────────────────────
+
+Users (3):
+  admin@sentinel.dev    / password  → role: admin
+  analyst@sentinel.dev  / password  → role: analyst
+  viewer@sentinel.dev   / password  → role: viewer
+
+Security Events:    ~17 events (various types, severities, sources)
+Incidents:          5 incidents (various statuses)
+Investigations:     7 investigation notes (attached to incidents)
+Vulnerabilities:    6 CVEs (CVE-2021-44228 Log4Shell CVSS 10.0 at top)
+Checklist Items:    10 hardening controls (5 categories)
+AI Analyses:        4 analyses (2 completed, 1 failed, 1 pending)
+Audit Logs:         8 audit log entries
+Roles:              3 (admin, analyst, viewer)
+Permissions:        seeded
+
+Seed command: php artisan migrate:fresh --seed
+
+
+────────────────────────────────────────────────────────────────────────────────
+  11. PHASE 2 — PLANNED FEATURES
+────────────────────────────────────────────────────────────────────────────────
+
+DETECTION RULES ENGINE (highest priority):
+  New table: detection_rules
+    event_type, threshold (count), window_seconds, severity, action
+  RuleEngine service:
+    Runs after each agent bulk ingest
+    Counts matching events in time window
+    If threshold exceeded → auto-create Incident
+  Example rules:
+    5 failed_login from same IP in 60s → critical incident
+    1 lsass_access event → critical incident (credential dump attempt)
+    100 file_rename in 30s from same host → critical (ransomware pattern)
+    1 rdp_connection from outside IP range → high incident
+
+CLIENT AGENT EXE:
+  Python script using win32evtlog to read Windows Event Log
+  Runs as Windows Service (auto-start, survive reboot)
+  Sends POST /api/agent/events/bulk every 30 seconds
+  Bearer token stored encrypted via DPAPI
+  Installer: Inno Setup (.exe), IT admin runs once per machine
+  Target events: 4624/4625 (login/fail), 4688 (process create), Sysmon events
+
+REAL-TIME PUSH (WebSocket):
+  Laravel Reverb (self-hosted WebSocket server)
+  Replace 30s polling with event-driven push
+  Browser notification on new critical incident
+  Dashboard updates live as events arrive
+  Email alerts via Laravel Mail + Mailpit (dev) → SMTP (prod)
+
+RBAC ENFORCEMENT:
+  Schema already exists (roles/permissions tables, seeded)
+  Add Gate::define() or Spatie Laravel-Permission
+  admin → full access
+  analyst → read all + create incidents/investigations + run AI
+  viewer → read-only across all pages
+  Route-level middleware protection
+
+LABS + TRAINING MODULE:
+  Labs schema already exists in DB
+  LabController: index, show, run
+  AutomationService: queues lab execution job
+  Frontend: Labs page with scenario cards, difficulty badges, run button
+  Live progress bar during lab execution
+  Examples: "Simulate brute force", "Detect lateral movement"
+
+THREAT INTELLIGENCE:
+  AbuseIPDB API (free tier) — check event IP reputation
+  Auto-elevate severity if IP is in known bad list
+  CrowdSec community feed for threat intel
+  Store results in event metadata
+
+UEBA (User Behavior Analytics):
+  New table: user_baselines (normal_hours, known_ips, avg_events_per_day)
+  Anomaly scoring per event vs baseline
+  Alert on: login at 3am, login from new country, 10x normal event rate
+
+
+────────────────────────────────────────────────────────────────────────────────
+  12. PHASE 3 — SCALE & COMPLIANCE
+────────────────────────────────────────────────────────────────────────────────
+
+MULTI-TENANCY:
+  organizations table
+  All queries scoped to organization_id (global scope)
+  Per-org Ollama model config (some clients may have GPU, some don't)
+  Admin sees only their org's data (no cross-tenant leakage)
+
+PDF COMPLIANCE REPORTS:
+  Weekly auto-generated via Laravel Scheduler (every Monday 6am)
+  Incident report: timeline, MITRE mapping, resolution status
+  Checklist completion percentage
+  Used for: cyber insurance, ISO 27001, SOC 2 Type I evidence
+
+HARDENED AGENT SECURITY:
+  HMAC-SHA256 request signing (agent signs payload, server verifies)
+  IP allowlist per token (registered IP must match sender IP)
+  mTLS (mutual TLS): client certificate on each agent machine
+  Certificate revocation = instant machine lockout
+  Rate limiting per token: max 500 events/minute
+
+INTEGRATIONS (Phase 3):
+  Slack webhook: critical incident notifications to #security channel
+  PagerDuty: on-call escalation for critical events
+  JIRA: auto-create ticket from incident
+  Microsoft Sentinel: forward events to enterprise SIEM
+  MITRE ATT&CK Navigator: export detection coverage map
+  Elastic/OpenSearch: index events for long-term retention (>90 days)
+
+
+────────────────────────────────────────────────────────────────────────────────
+  13. SKILLS & ENGINEERING CONCEPTS DEMONSTRATED
+────────────────────────────────────────────────────────────────────────────────
+
+BACKEND / LARAVEL:
+  Service layer architecture (Controller → Service → Model)
+  FormRequest validation (clean 422 responses, testable)
+  API Resources (clean output transformation, versioning-ready)
+  Observer pattern (automatic audit trail, zero controller coupling)
+  Queue jobs with retry + timeout (async AI processing)
+  Polymorphic relationships (MorphTo for audit logs)
+  Sanctum dual auth (session + Bearer, same middleware)
+  Eloquent relationships (BelongsTo, HasMany, MorphTo, BelongsToMany)
+  Eager loading (with() — prevents N+1 queries)
+  Bulk insert via DB::table() (bypass observer for performance)
+  Soft deletes awareness (incidents are never deleted — resolved is terminal)
+  Rate throttling (login: 5/min, register: 3/min)
+  CORS configuration (SPA-safe, credentialed requests)
+
+FRONTEND / REACT:
+  Context API (AuthContext — no Redux needed for auth state)
+  Custom hooks (useTheme, usePolling — reusable logic extraction)
+  useMemo (derived chart data computation with dependency tracking)
+  useEffect (data fetching, cleanup, dependency arrays)
+  useParams (dynamic routes — /incidents/:id)
+  React Router v6 (BrowserRouter, nested protected routes, Navigate replace)
+  Recharts (ResponsiveContainer, PieChart, AreaChart, BarChart, custom shapes)
+  createPortal (z-index escape for drawers/modals)
+  CSS custom properties (theme system, dark/light mode)
+  Polling pattern (3s AI status check with cleanup on unmount)
+  Promise.all (parallel data fetching — single re-render)
+  Axios interceptors (CSRF token injection, error handling)
+
+SECURITY:
+  OWASP Top 10 awareness (SQL injection — parameterized via Eloquent,
+                           XSS — no dangerouslySetInnerHTML,
+                           CSRF — Sanctum XSRF-TOKEN,
+                           Broken Auth — HttpOnly sessions,
+                           Security Misconfiguration — explicit CORS)
+  Authentication vs Authorization (separate concerns, not conflated)
+  MITRE ATT&CK framework (client-side mapping for event classification)
+  Audit trail / Chain of custody design
+  Principle of least privilege (read-only endpoints where write isn't needed)
+  Agent authentication design (Bearer token, DPAPI encrypted at rest)
+  Session fixation prevention (Laravel's Auth::login() regenerates session ID)
+
+DATABASE:
+  Composite indexes for query performance (event_type+severity, status+severity)
+  Polymorphic design (1 audit_logs table vs 10 model-specific tables)
+  Soft deletion via status field (incidents are closed, not deleted)
+  JSON columns for flexible metadata (without schema migration per new field)
+  Enum-like string fields with validation (severity: low/medium/high/critical)
+  Foreign key constraints with cascade (investigation deleted with incident)
+
+SE / SYSTEM DESIGN:
+  MVP gating (what's shippable vs what's Phase 2)
+  Async vs sync tradeoffs (AI: queue job. Stats: sync. Bulk insert: sync)
+  Observer vs Service Hook vs Controller inline (chose Observer — zero coupling)
+  State machine awareness (incident: open → investigating → resolved)
+  Idempotency (PUT is idempotent, POST is not — API design)
+  REST conventions (HTTP verbs, status codes, nested resources)
+  N+1 query prevention (eager loading, bulk insert)
+  Pagination strategy (paginate(15) — not get() on large tables)
+
+
+────────────────────────────────────────────────────────────────────────────────
+  14. FILE STRUCTURE — KEY LOCATIONS
+────────────────────────────────────────────────────────────────────────────────
+
+BACKEND:
+  backend/
+    app/
+      Http/
+        Controllers/Api/V1/     ← 11 controllers (thin)
+        Requests/               ← 7 FormRequest classes
+        Resources/              ← 8 API Resource transformers
+      Models/                   ← 8 Eloquent models
+      Services/                 ← 8 service classes (business logic)
+      Jobs/RunAiAnalysis.php    ← AI queue job
+      Observers/                ← SecurityEventObserver, IncidentObserver
+    database/
+      migrations/               ← 19 migrations
+      seeders/                  ← 14 seeders
+    routes/api.php              ← all API routes
+    config/cors.php             ← CORS origin config
+
+FRONTEND:
+  frontend/src/
+    api/axios.js                ← Axios instance + interceptors
+    context/AuthContext.jsx     ← auth state + login/logout/register
+    components/
+      Layout.jsx                ← Sidebar + Topbar wrapper
+      Sidebar.jsx               ← collapsible nav (needs 3 more links)
+      Topbar.jsx                ← title + theme toggle + notifications
+      ThreatDrawer.jsx          ← slide-in detail panel (MITRE, IOCs, timeline)
+      SeverityBadge.jsx         ← severity pill component
+      ProtectedRoute.jsx        ← auth guard
+    pages/
+      Dashboard.jsx             ← 681 lines, 14 charts/metrics
+      SecurityEvents.jsx        ← event table + filter + ThreatDrawer
+      Incidents.jsx             ← incident list + create + status actions
+      AiAnalysis.jsx            ← prompt form + polling + history
+      auth/Login.jsx            ← glassmorphic login page
+      auth/Register.jsx
+    hooks/
+      useTheme.js               ← dark/light toggle
+      usePolling.js             ← interval polling utility
+    styles/
+      theme.css                 ← all CSS custom properties
+      dashboard.css             ← dashboard-specific styles
+
+NOTES (this directory):
+  Notes/improving_days/
+    Sentinel_going_day3.md     ← full technical reference (most up to date)
+    testing_backend.md         ← per-module backend test instructions
+    testing_frontend.md        ← per-page frontend test instructions
+  Notes/project/
+    sentinelforge_context.txt  ← THIS FILE
+
+
+────────────────────────────────────────────────────────────────────────────────
+  15. FOR AI HANDOFF — KEY FACTS TO KNOW BEFORE TOUCHING CODE
+────────────────────────────────────────────────────────────────────────────────
+
+1. CONTROLLER PATTERN: Never put logic directly in controllers.
+   Always go: FormRequest → Controller → Service → Model → Resource.
+   Adding business logic to a controller = architectural violation here.
+
+2. CSS VARIABLES: Never hardcode colors like #1e293b in component styles.
+   Always use var(--glass-bg), var(--border), var(--text-primary), etc.
+   Dark mode works by overriding these variables. Hardcoded colors break theming.
+
+3. occured_at COLUMN: This typo (single 'r') is in the actual database schema.
+   Do not "fix" it without a migration. Use 'occured_at' everywhere.
+
+4. AI ANALYSIS PAYLOAD: The prompt goes inside an `input` object, not top-level.
+   CORRECT: { "analysis_type": "threat_analysis", "input": { "prompt": "..." } }
+   WRONG:   { "prompt": "..." }
+
+5. HARDCODED USER_ID BUG: AiAnalysisController passes `1` instead of auth()->id().
+   Fix both index() and show() methods. This is a known bug, not a feature.
+
+6. ThreatDrawer IS BUILT: Do not rebuild it. Import from ../components/ThreatDrawer.
+   It accepts: item (the data object), type ('event'|'incident'|'analysis'),
+   onClose (callback), onNavigateAI (callback).
+
+7. RECHARTS PIEHART IN FLEX: Use fixed width/height on PieChart directly.
+   ResponsiveContainer collapses to 0px inside flex containers without explicit width.
+   Pattern: <PieChart width={180} height={180}> NOT <ResponsiveContainer>
+
+8. AUTH FLOW: Browser always needs GET /sanctum/csrf-cookie BEFORE POST /api/login.
+   This is wired in AuthContext.jsx already. Don't add extra csrf calls.
+
+9. ROLES EXIST BUT NOT ENFORCED: roles/permissions tables are seeded.
+   Current: all authenticated users have full access.
+   Phase 2: add Gate::define() or Spatie Permission for route protection.
+
+10. OBSERVERS ARE AUTOMATIC: SecurityEventObserver + IncidentObserver fire
+    on Eloquent create/update/delete. Never call auditLog() manually.
+    DB::table()->insert() bypasses observers (intentional for agent bulk ingest).
+
+11. INCIDENT NUMBER FORMAT: INC-00001 (5-digit zero-padded). NOT INC-2026-001.
+    Generated by IncidentService::generateIncidentNumber().
+
+12. FOUR MISSING PAGES: IncidentDetail, AuditLogs, Vulnerabilities, Checklist.
+    Full JSX code for all 4 is in Notes/improving_days/Sentinel_going_day3.md.
+    After creating pages: add routes to App.jsx + nav links to Sidebar.jsx.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  END OF CONTEXT FILE
+  SentinelForge — Full-Stack Cybersecurity Operations Platform
+  Built with: Laravel 13 + React 18 + MySQL + Ollama + Sanctum
+================================================================================
