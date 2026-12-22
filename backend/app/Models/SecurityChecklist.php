@@ -15,13 +15,16 @@ class SecurityChecklist extends Model
         'severity',
         'is_active',
         'sort_order',
+        'completed_at',
+        'completed_by',
     ];
 
     protected function casts(): array
     {
         return [
-            'is_active'  => 'boolean',
-            'sort_order' => 'integer',
+            'is_active'    => 'boolean',
+            'sort_order'   => 'integer',
+            'completed_at' => 'datetime',
         ];
     }
 }

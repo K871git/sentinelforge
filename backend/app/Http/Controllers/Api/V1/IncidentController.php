@@ -16,10 +16,16 @@ class IncidentController extends Controller
 {
     public function __construct(private IncidentService $service) {}
 
+    public function stats(): JsonResponse
+    {
+        return response()->json(['status' => true, 'data' => $this->service->stats()]);
+    }
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $incidents = $this->service->index($request->only(['status', 'severity']));
-        return IncidentResource::collection($incidents);
+        return IncidentResource::collection($incidents)
+            ->additional(['stats' => $this->service->stats()]);
     }
 
     public function store(IncidentRequest $request): JsonResponse
@@ -33,9 +39,9 @@ class IncidentController extends Controller
         ], 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(int $incident): JsonResponse
     {
-        $incident = $this->service->show($id);
+        $incident = $this->service->show($incident);
 
         if (!$incident) {
             return response()->json(['status' => false, 'message' => 'Not found.'], 404);

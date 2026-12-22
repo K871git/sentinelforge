@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { memo, useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -7,7 +7,10 @@ const NAV_LINKS = [
   { to: '/dashboard',       icon: '📊', label: 'Dashboard' },
   { to: '/security-events', icon: '⚡', label: 'Security Events' },
   { to: '/incidents',       icon: '🚨', label: 'Incidents' },
+  { to: '/vulnerabilities', icon: '🛡️', label: 'Vulnerabilities' },
+  { to: '/checklist',       icon: '✅', label: 'Checklist' },
   { to: '/ai-analysis',     icon: '🤖', label: 'AI Analysis' },
+  { to: '/audit-logs',      icon: '📋', label: 'Audit Trail' },
 ]
 
 function getInitials(name) {
@@ -15,7 +18,7 @@ function getInitials(name) {
   return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
 }
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default memo(function Sidebar({ collapsed, onToggle }) {
   const { user, logout } = useAuth()
   const [menuOpen, setMenuOpen]   = useState(false)
   const [menuStyle, setMenuStyle] = useState({})
@@ -125,4 +128,4 @@ export default function Sidebar({ collapsed, onToggle }) {
 
     </div>
   )
-}
+})

@@ -87,11 +87,253 @@ numbers = [3, 6, 2, 1, 7, 9, 7, 8, 5, 4]
 # find GCD by euclidean method
 
 
-def gcd(a, b):
-    if b == 0:
-        return a
-    return gcd(b, a % b)
+# def gcd(a, b):
+#     if b == 0:
+#         return a
+#     return gcd(b, a % b)
 
 
-result=gcd(23, 27)
-print(result)
+# result=gcd(23, 27)
+# print(result)
+
+
+#  Write a function that accepts any number of integers and returns a dict with their sum, max, and min. Use *args.
+
+# num = int(input("Enter number of inters you wanna perform operations :"))
+
+# numbers = []
+# for i in range(num):
+#     numbers.append(int(input("Enter number : ")))
+
+
+# def perop(*args):
+#     return {"max": max(args), "min": min(args), "sum": sum(list(args))}
+
+
+# result = perop(*numbers)
+# print(f"The result of {numbers} is {result} and type of result is : {type(result)}")
+
+
+# typical python behavior
+# def f(a, lst=[]):
+#     lst.append(a)
+#     return lst
+
+# print(f(1))
+# print(f(2))
+# print(f(3))
+
+
+# Inheritance
+# single
+# Important: When a child class defines its own __init__(), Python doesn't automatically call the parent's __init__(). That's why we use super() when we want the parent's initialization too.
+# if not then we get an AttributeError for the parent class attributes
+# class Car:
+#     def __init__(self, brand, model, fuel="petrol"):
+#         # making them private
+#         self.__brand = brand
+#         self.__model = model
+#         self.__fuel = fuel
+
+#     def get_fuel(self):
+#         return self.__fuel
+
+#     def fuel(self):
+#         print(f"Car by default fuel is {self.__fuel}")
+
+
+# class Tesla(Car):
+#     def __init__(self, brand, model, fuel, battery_capacity):
+#         super().__init__(brand, model, fuel)
+#         self.__battery_capacity = battery_capacity
+
+#     def fuel(self):
+#         # using mangled names
+#         print(f"The Tesla uses the fuel {self.get_fuel()}")
+
+# modelS = Tesla("Tesla", "Model S", "Battery Charge", "86kWh")
+# modelS.fuel()
+
+# toyota = Car("Toyota", "Fortuner")
+# toyota.fuel()
+
+# class A:
+#     def hello(self):
+#         print("Class A")
+
+
+# class B:
+#     def hello(self):
+#         print("Class B")
+
+
+# class C(A, B):
+#     pass
+
+# both class have same method hello() so python follows the MRO: method resolution order : check class C -> then first parent class A -> if not found then second parent class B
+# ob = C()
+# ob.hello()
+# using MRO method to check order
+# print(C.mro())
+# print(C.__mro__)
+
+"""
+One small advanced note: Python uses an algorithm called C3 linearization to calculate MRO. 
+So in complicated inheritance hierarchies, it's not always simply left-to-right. 
+But for your current example, left-to-right is exactly right!
+"""
+
+# class Vehicle:
+#     def start(self):
+#         print("Vehicle is starting")
+
+
+# class Car(Vehicle):
+#     def drive(self):
+#         print("Car is driving")
+
+
+# class ElectricCar(Car):
+#     def charge(self):
+#         print("Electric car is charging")
+
+
+# tesla = ElectricCar()
+
+# # tesla.start()
+# # tesla.drive()
+# # tesla.charge()
+
+# print(ElectricCar.mro())
+
+
+# Hierarchical inheritance
+# class Shape:
+#     def shape(self):
+#         print("Parent class shape")
+
+
+# class Circle(Shape):
+#     def fn_circle(self):
+#         print("I am circle")
+
+
+# class Square(Shape):
+#     def fn_square(self):
+#         print("I am square")
+
+
+# circle = Circle()
+# square = Square()
+
+# circle.shape()
+# circle.fn_circle()
+
+# square.shape()
+# square.fn_square()
+
+# polymorphism
+
+# class CreditCard:
+#     def pay(self, amount):
+#         print(f"Paid {amount}/- using Credit Card")
+
+# class UPI:
+#     def pay(self, amount):
+#         print(f"Paid {amount}/- using UPI")
+
+# class PayPal:
+#     def pay(self, amount):
+#         print(f"Paid {amount}/- using PayPal")
+
+
+# payments = [CreditCard(), UPI(), PayPal()]
+
+# for payment_method in payments:
+#     payment_method.pay(1000)
+
+
+# class Student:
+#     def __init__(self, name):
+#         self.__name = name
+
+#     def __str__(self):
+#         return "This is the default '__str__' magic methods in python"
+
+# student = Student("Alexa")
+
+# print(student)
+
+
+# class Calculator:
+#     def __init__(self, number):
+#         self.number = number
+
+#     def __add__(self, spiderman):
+#         return self.number + spiderman.number
+
+
+# n1 = Calculator(10)
+# n2 = Calculator(30)
+
+# print(n1 + n2)
+
+
+# operator overloading
+# class Vector:
+#     def __init__(self, x, y):
+#         self.x, self.y = x, y
+
+#     def __add__(self, superman):
+#         return (self.x + superman.x, self.y + superman.y)
+
+#     # __str__() tells Python how to display our object.
+#     def __str__(self):
+#         return f" x : {self.x} and y : {self.y}"
+
+
+# # ((10),(12))
+# # print(Vector(4, 5) + Vector(6, 7))
+
+# x1 = Vector(10, 12)
+# print(x1)
+# print(x1.x)
+# print(x1.y)
+
+
+# Abstract methods
+
+# from abc import ABC, abstractmethod
+# import math
+
+
+# class Shape(ABC):
+#     @abstractmethod
+#     def area(self):
+#         pass
+
+
+# class Circle(Shape):
+#     def area(self):
+#         return round((math.pi * 5**2), 2)
+
+
+# c1 = Circle()
+# print(c1.area())
+
+# s = Shape() # invalid
+# print(s.area())
+
+
+def count_n(n):
+    for i in range(n + 1):
+        yield i
+
+
+generator = count_n(4)
+
+print(next(generator))
+print(next(generator))
+print(next(generator))
+print(next(generator))
+print(next(generator))

@@ -19,6 +19,9 @@ class SecurityChecklistResource extends JsonResource
             'severity'      => $this->severity,
             'is_active'     => $this->is_active,
             'sort_order'    => $this->sort_order,
+            'completed'     => (bool) $this->completed_at,
+            'completed_at'  => $this->completed_at?->toISOString(),
+            'completed_by'  => $this->completed_by,
         ];
     }
 }
