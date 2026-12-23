@@ -10,6 +10,7 @@ import Layout from '../components/Layout'
 import SeverityBadge from '../components/SeverityBadge'
 import { useTheme } from '../hooks/useTheme'
 import ThreatDrawer from '../components/ThreatDrawer'
+import { StatCardsSkel } from '../components/PageLoader'
 
 /* ── Design constants ───────────────────────────────────────────── */
 const STAT_CARDS = [
@@ -45,77 +46,117 @@ function timeAgo(dateStr) {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-/* ── Risk Gauge — compact half-circle, 130×66, tick ring ────────── */
-const RG_W    = 130
-const RG_H    = 66
-const RG_CX   = 65
-const RG_CY   = 60
-const RG_OR   = 50
-const RG_IR   = 34
-
+/* ── Risk Gauge — pure SVG speedometer, 200×110 ─────────────── */
 function RiskGauge({ score, level }) {
-  const COLOR = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', minimal: '#22d3ee' }
-  const color  = COLOR[level] || '#22d3ee'
-  const filled = Math.max(1, score)
-  const empty  = 100 - filled
+  const COLORS = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', minimal: '#22d3ee' }
+  const color  = COLORS[level] || '#22d3ee'
 
-  // 36 ticks across 180° arc using standard cos/sin (angle from π→0, left→right)
+  const W = 200, H = 110
+  const CX = 100, CY = 102   // arc center — sits at bottom of SVG
+  const R  = 74               // arc center-line radius
+  const SW = 18               // arc ring stroke width  (R±SW/2 = 83…65)
+  const RO = R + SW / 2       // outer edge = 83
+
+  // Semicircle: left → top → right, sweep=1 (clockwise in SVG = via top) ✓
+  const arc   = `M ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${CX + R} ${CY}`
+  const circ  = Math.PI * R                                    // arc length
+  const offset = circ * (1 - Math.min(100, Math.max(0, score)) / 100)
+
+  // 37 tick marks along outer edge
   const ticks = Array.from({ length: 37 }, (_, i) => {
-    const angle   = Math.PI * (1 - i / 36)
-    const isMajor = i % 9 === 0
-    const r1 = RG_OR + 3
-    const r2 = r1 + (isMajor ? 8 : 3)
+    const a     = Math.PI * (1 - i / 36)   // π (left) → 0 (right)
+    const major = i % 9 === 0
+    const r1    = RO + 4
+    const r2    = r1 + (major ? 7 : 3)
+    const f     = n => +n.toFixed(2)
     return {
-      x1: RG_CX + r1 * Math.cos(angle), y1: RG_CY - r1 * Math.sin(angle),
-      x2: RG_CX + r2 * Math.cos(angle), y2: RG_CY - r2 * Math.sin(angle),
-      isMajor,
+      x1: f(CX + r1 * Math.cos(a)), y1: f(CY - r1 * Math.sin(a)),
+      x2: f(CX + r2 * Math.cos(a)), y2: f(CY - r2 * Math.sin(a)),
+      major,
     }
   })
 
+  // Needle direction
+  const ang = Math.PI * (1 - score / 100)
+  const f   = n => +n.toFixed(2)
+  const nx  = f(CX + (RO + 8) * Math.cos(ang))
+  const ny  = f(CY - (RO + 8) * Math.sin(ang))
+
+  // Unique filter id per level (avoid cross-gauge conflicts)
+  const gid = `rg-${level}`
+
   return (
     <div className="risk-gauge-wrap">
-      <svg width={RG_W} height={RG_H} className="risk-gauge-deco">
-        {ticks.map(({ x1, y1, x2, y2, isMajor }, i) => (
-          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
-            stroke={isMajor ? `${color}cc` : 'rgba(255,255,255,0.13)'}
-            strokeWidth={isMajor ? 1.5 : 0.75}
-            strokeLinecap="round"
-          />
+      <svg width={W} height={H} style={{ overflow: 'visible' }}>
+        <defs>
+          <filter id={gid} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          {/* Soft glow for needle only */}
+          <filter id={`${gid}-n`} x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+
+        {/* Background track */}
+        <path d={arc} fill="none"
+          stroke="rgba(255,255,255,0.07)"
+          strokeWidth={SW} strokeLinecap="butt" />
+
+        {/* Tick marks */}
+        {ticks.map((t, i) => (
+          <line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2}
+            stroke={t.major ? `${color}bb` : 'rgba(255,255,255,0.14)'}
+            strokeWidth={t.major ? 1.5 : 0.8} strokeLinecap="round" />
         ))}
+
+        {/* Filled arc — glow version underneath */}
+        {score > 0 && (
+          <path d={arc} fill="none" stroke={color}
+            strokeWidth={SW + 6} strokeLinecap="round"
+            strokeDasharray={circ} strokeDashoffset={offset}
+            opacity={0.18} />
+        )}
+
+        {/* Filled arc — sharp on top */}
+        {score > 0 && (
+          <path d={arc} fill="none" stroke={color}
+            strokeWidth={SW} strokeLinecap="round"
+            strokeDasharray={circ} strokeDashoffset={offset}
+            opacity={0.92} />
+        )}
+
+        {/* Inner echo arc */}
+        {score > 0 && (() => {
+          const ri = R - SW / 2 - 3   // just inside inner edge
+          const arcI = `M ${CX - ri} ${CY} A ${ri} ${ri} 0 0 1 ${CX + ri} ${CY}`
+          return (
+            <path d={arcI} fill="none" stroke={color}
+              strokeWidth={3} strokeLinecap="round" opacity={0.25}
+              strokeDasharray={Math.PI * ri}
+              strokeDashoffset={Math.PI * ri * (1 - score / 100)} />
+          )
+        })()}
+
+        {/* Needle */}
+        <line x1={CX} y1={CY} x2={nx} y2={ny}
+          stroke={color} strokeWidth={2} strokeLinecap="round"
+          filter={`url(#${gid}-n)`} />
+
+        {/* Hub */}
+        <circle cx={CX} cy={CY} r={7} fill={color} opacity={0.9} filter={`url(#${gid}-n)`} />
+        <circle cx={CX} cy={CY} r={3.5} fill="#06111e" />
       </svg>
 
-      {/* Recharts: track + fill + inner echo */}
-      <div style={{ position: 'absolute', inset: 0 }}>
-        <PieChart width={RG_W} height={RG_H}>
-          <Pie data={[{ v: 1 }]} cx={RG_CX} cy={RG_CY}
-            startAngle={180} endAngle={0}
-            innerRadius={RG_IR} outerRadius={RG_OR}
-            dataKey="v" strokeWidth={0} isAnimationActive={false}>
-            <Cell fill="rgba(255,255,255,0.05)" />
-          </Pie>
-          <Pie data={[{ v: filled }, { v: empty }]} cx={RG_CX} cy={RG_CY}
-            startAngle={180} endAngle={0}
-            innerRadius={RG_IR} outerRadius={RG_OR}
-            dataKey="v" strokeWidth={0} paddingAngle={0} cornerRadius={2}
-            isAnimationActive={false}>
-            <Cell fill={color} />
-            <Cell fill="transparent" />
-          </Pie>
-          <Pie data={[{ v: filled }, { v: empty }]} cx={RG_CX} cy={RG_CY}
-            startAngle={180} endAngle={0}
-            innerRadius={RG_IR - 9} outerRadius={RG_IR - 4}
-            dataKey="v" strokeWidth={0} paddingAngle={0}
-            isAnimationActive={false}>
-            <Cell fill={`${color}44`} />
-            <Cell fill="transparent" />
-          </Pie>
-        </PieChart>
-      </div>
-
-      {/* Score + level */}
       <div className="risk-gauge-center">
-        <span className="risk-gauge-score" style={{ color, textShadow: `0 0 10px ${color}99` }}>{score}</span>
-        <span className="risk-gauge-lvl" style={{ color: `${color}cc` }}>{level}</span>
+        <span className="risk-gauge-score" style={{ color, textShadow: `0 0 16px ${color}66` }}>
+          {score}
+        </span>
+        <span className="risk-gauge-lvl" style={{ color: `${color}cc` }}>
+          {(level ?? 'minimal').toUpperCase()}
+        </span>
       </div>
     </div>
   )
@@ -352,7 +393,16 @@ export default function Dashboard() {
 
   const riskLevel = riskScore >= 91 ? 'critical' : riskScore >= 71 ? 'high' : riskScore >= 41 ? 'medium' : 'minimal'
 
-  if (loading) return <Layout><p className="dash-loading">Loading dashboard…</p></Layout>
+  if (loading) return (
+    <Layout>
+      <StatCardsSkel count={4} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: 20 }}>
+        <span className="sf-skel" style={{ height: 220, borderRadius: 12 }} />
+        <span className="sf-skel" style={{ height: 220, borderRadius: 12 }} />
+      </div>
+      <span className="sf-skel" style={{ height: 180, borderRadius: 12, marginTop: 20, display: 'block' }} />
+    </Layout>
+  )
 
   return (
     <Layout>
@@ -373,38 +423,84 @@ export default function Dashboard() {
         </button>
       </div>
 
-      {/* ── System Status Bar — left info + right gauge ─────── */}
+      {/* ── System Status Bar ───────────────────────────────── */}
       <div className="sys-status-bar">
         <div className="sys-info-card">
-          <div className="sys-info-item">
+
+          {/* Detection status — anchor item */}
+          <div className="sys-info-item sys-info-item--status">
             <span className="sys-info-label">
-              <span className="sys-status-dot-live" />Detection
+              <span className="sys-status-dot-live" />
+              Detection Engine
             </span>
-            <strong className="sys-info-val" style={{ color: 'var(--success)' }}>ACTIVE</strong>
+            <strong className="sys-info-val" style={{ color: 'var(--success)', fontSize: 22, letterSpacing: '0.04em' }}>
+              ACTIVE
+            </strong>
+            <span className="sys-info-sub">All sensors nominal</span>
           </div>
+
           <div className="sys-info-divider" />
+
+          {/* Total Events */}
+          <div className="sys-info-item">
+            <span className="sys-info-label">Total Events</span>
+            <strong className="sys-info-val" style={{ color: 'var(--accent)' }}>
+              {stats?.total_events ?? '—'}
+            </strong>
+            <span className="sys-info-sub">
+              {stats?.critical_events > 0
+                ? <span style={{ color: '#ef4444', fontWeight: 700 }}>{stats.critical_events} critical</span>
+                : 'No critical events'}
+            </span>
+          </div>
+
+          <div className="sys-info-divider" />
+
+          {/* Open Incidents */}
           {(() => {
             const n = (stats?.open_incidents || 0) + (stats?.investigating || 0)
             return (
               <div className="sys-info-item">
-                <span className="sys-info-label">Open / Invest.</span>
-                <strong className="sys-info-val" style={{ color: n > 0 ? 'var(--sev-critical)' : 'var(--success)' }}>{n}</strong>
+                <span className="sys-info-label">Active Incidents</span>
+                <strong className="sys-info-val" style={{ color: n > 0 ? '#f97316' : 'var(--success)' }}>
+                  {n}
+                </strong>
+                <span className="sys-info-sub">
+                  {stats?.open_incidents ?? 0} open · {stats?.investigating ?? 0} investigating
+                </span>
               </div>
             )
           })()}
+
           <div className="sys-info-divider" />
+
+          {/* Critical Threats */}
           <div className="sys-info-item">
-            <span className="sys-info-label">Events (14d)</span>
-            <strong className="sys-info-val" style={{ color: 'var(--accent)' }}>{stats?.total_events ?? '—'}</strong>
+            <span className="sys-info-label">Critical Threats</span>
+            <strong className="sys-info-val" style={{ color: stats?.critical_events > 0 ? '#ef4444' : 'var(--success)' }}>
+              {stats?.critical_events ?? '—'}
+            </strong>
+            <span className="sys-info-sub">
+              {stats?.critical_events > 0 ? 'Requires immediate action' : 'No active threats'}
+            </span>
           </div>
+
           <div className="sys-info-divider" />
+
+          {/* AI Analyses */}
           <div className="sys-info-item">
             <span className="sys-info-label">AI Analyses</span>
-            <strong className="sys-info-val" style={{ color: '#6366f1' }}>{stats?.ai_analyses ?? '—'}</strong>
+            <strong className="sys-info-val" style={{ color: '#818cf8' }}>
+              {stats?.ai_analyses ?? '—'}
+            </strong>
+            <span className="sys-info-sub">{stats?.audit_logs ?? 0} audit entries</span>
           </div>
+
         </div>
+
+        {/* Right: speedometer gauge */}
         <div className="sys-gauge-card">
-          <span className="sys-info-label" style={{ marginBottom: 3 }}>Environment Risk</span>
+          <span className="sys-gauge-label">Environment Risk Score</span>
           <RiskGauge score={riskScore} level={riskLevel} />
         </div>
       </div>

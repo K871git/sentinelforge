@@ -36,6 +36,27 @@ class IncidentService
         return $incident->fresh();
     }
 
+    public function stats(): array
+    {
+        $counts = Incident::query()
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN severity = 'critical'     THEN 1 ELSE 0 END) as critical,
+                SUM(CASE WHEN status   = 'open'         THEN 1 ELSE 0 END) as open,
+                SUM(CASE WHEN status   = 'investigating' THEN 1 ELSE 0 END) as investigating,
+                SUM(CASE WHEN status   = 'resolved'     THEN 1 ELSE 0 END) as resolved
+            ")
+            ->first();
+
+        return [
+            'total'         => (int) $counts->total,
+            'critical'      => (int) $counts->critical,
+            'open'          => (int) $counts->open,
+            'investigating' => (int) $counts->investigating,
+            'resolved'      => (int) $counts->resolved,
+        ];
+    }
+
     private function generateNumber(): string
     {
         $latest = Incident::latest('id')->first();

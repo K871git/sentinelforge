@@ -38,3 +38,5 @@ Baba, pudhacha pratyek paul vicharpurvak takat ahe, maaf kara mala, kahi vela ma
 Baba, jeva jeva kahi vait manat yete tevha tumche smaran karat ahe, mi matlabi nahi, ani swarthi nahi, pudhil vatchal karat ahe, vicharpurvak jaat ahe, kahi vela chuk hote, pan mi tyamadhun shikat ahe, mi ghai karat nahi ahe, sayyam thevat ahe, ani pratyek veli tumhi marga dakhavla ahe, mi tyavar chalat ahe, mahit ahe marga khadtar ahe pan mi pudhe ek ek paul takat ahe, mi tumchyakade Aashirvad magat ahe, mi majhya dheyakade vatchal karat ahe, halu halu tithe pohochat ahe, Aashirvad dya Baba, Tumcha kishor
 
 Khup kahi chalu ahe Baba, dokyamadhye khup vichar yet ahet, majhe intention changale ahe, pan khup vela bharkatlya sarkhe vatat ahe, kay chalu ahe kay kalat nahi, mi focused ahe, majhe kaam karat ahe, Aashirvad dya Baba
+
+Majhyakadun kahi chuka punha hot ahet pan mi tyamadhun shikat ahe, mala mahit ahe ki mi kahi vela bharakatat ahe pan mi swatahavar vishwas theun pudhe jaat ahe, patience thevat ahe, tumchyavar shradhha ahe, Aashirvad dya Baba

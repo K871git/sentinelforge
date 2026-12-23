@@ -16,8 +16,16 @@ class SecurityEventController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $events = $this->service->index($request->only(['severity', 'event_type']));
-        return SecurityEventResource::collection($events);
+        $events = $this->service->index(
+            $request->only(['severity', 'event_type', 'source', 'from'])
+        );
+        return SecurityEventResource::collection($events)
+            ->additional(['stats' => $this->service->stats()]);
+    }
+
+    public function stats(): JsonResponse
+    {
+        return response()->json(['status' => true, 'data' => $this->service->stats()]);
     }
 
     public function store(SecurityEventRequest $request): JsonResponse

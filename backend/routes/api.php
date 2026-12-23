@@ -27,11 +27,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
 
     // Security Events
-    Route::get('/security-events',      [SecurityEventController::class, 'index']);
-    Route::post('/security-events',     [SecurityEventController::class, 'store']);
-    Route::get('/security-events/{id}', [SecurityEventController::class, 'show']);
+    Route::get('/security-events/stats', [SecurityEventController::class, 'stats']);  // must be before {id}
+    Route::get('/security-events',       [SecurityEventController::class, 'index']);
+    Route::post('/security-events',      [SecurityEventController::class, 'store']);
+    Route::get('/security-events/{id}',  [SecurityEventController::class, 'show']);
 
     // Incidents
+    Route::get('/incidents/stats',      [IncidentController::class, 'stats']);  // must be before {incident}
     Route::get('/incidents',            [IncidentController::class, 'index']);
     Route::post('/incidents',           [IncidentController::class, 'store']);
     Route::get('/incidents/{incident}', [IncidentController::class, 'show']);
@@ -48,14 +50,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/ai-analyses/{id}', [AiAnalysisController::class, 'show']);
 
     // Audit Logs (read-only)
-    Route::get('/audit-logs', [AuditLogController::class, 'index']);
+    Route::get('/audit-logs/stats', [AuditLogController::class, 'stats']);
+    Route::get('/audit-logs',       [AuditLogController::class, 'index']);
 
     // Vulnerabilities (read-only)
+    Route::get('/vulnerabilities/stats',           [VulnerabilityController::class, 'stats']);  // must be before {vulnerability}
     Route::get('/vulnerabilities',                 [VulnerabilityController::class, 'index']);
     Route::get('/vulnerabilities/{vulnerability}', [VulnerabilityController::class, 'show']);
 
-    // Security Checklist (read-only)
-    Route::get('/checklists', [SecurityChecklistController::class, 'index']);
+    // Security Checklist
+    Route::get('/checklists',                           [SecurityChecklistController::class, 'index']);
+    Route::patch('/checklists/{checklist}/toggle',      [SecurityChecklistController::class, 'toggle']);
 
     // Agent (register machine → get token, then ingest events with Bearer token)
     Route::post('/agent/register',    [AgentController::class, 'register']);

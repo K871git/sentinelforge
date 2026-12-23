@@ -16,8 +16,7 @@ class AiAnalysisController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $analyses = $this->service->index(1); # testing purpose only hardcoded value
-        // $analyses = $this->service->index($request->user()->id);
+        $analyses = $this->service->index($request->user()->id);
 
         return AiAnalysisResource::collection($analyses);
     }

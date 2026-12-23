@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../hooks/useTheme'
 
@@ -6,7 +7,7 @@ function getInitials(name) {
   return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
 }
 
-export default function Topbar({ title, onMenuToggle }) {
+export default memo(function Topbar({ title, onMenuToggle }) {
   const { user } = useAuth()
   const { theme, toggle } = useTheme()
 
@@ -37,4 +38,4 @@ export default function Topbar({ title, onMenuToggle }) {
       </div>
     </div>
   )
-}
+})
