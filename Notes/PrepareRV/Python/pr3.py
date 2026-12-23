@@ -70,18 +70,33 @@ end = 7
 # print(a.smallerNumbersThanCurrent(nums))
 
 
-class Solution:
-    def countDigits(self, num: int) -> int:
-        org = num
-        count = 0
-        while num > 0:
-            print(num)
-            if org % num == 0:
-                count += 1
-            num %= 10
-            num //= 10
-        return count
+# class Solution:
+#     def countDigits(self, num: int) -> int:
+#         org = num
+#         count = 0
+#         while num > 0:
+#             print(num)
+#             if org % num == 0:
+#                 count += 1
+#             num %= 10
+#             num //= 10
+#         return count
 
 
-s = Solution()
-print(s.countDigits(12))
+# s = Solution()
+# print(s.countDigits(12))
+
+
+def cnt_digits(num: int) -> int:
+    original = num
+    cnt = 0
+    while num > 0:
+        n = num % 10
+        if original % n == 0:
+            cnt += 1
+        num = num // 10
+    return cnt
+
+
+n = 12
+print(cnt_digits(n))
