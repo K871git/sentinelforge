@@ -170,16 +170,33 @@ ready for topic?
 # print(s.countDigits(12))
 
 
-def cnt_digits(num: int) -> int:
-    original = num
-    cnt = 0
-    while num > 0:
-        n = num % 10
-        if original % n == 0:
-            cnt += 1
-        num = num // 10
-    return cnt
+# def cnt_digits(num: int) -> int:
+#     original = num
+#     cnt = 0
+#     while num > 0:
+#         n = num % 10
+#         if original % n == 0:
+#             cnt += 1
+#         num = num // 10
+#     return cnt
 
 
-n = 12
-print(cnt_digits(n))
+# n = 12
+# print(cnt_digits(n))
+
+# Kids with greatest number of candies
+
+
+class Solution:
+    def findCandies(self, candies: list[int], extraCandies: int) -> list[bool]:
+        maxCandies = max(candies)
+        outPut = [(x + extraCandies) >= maxCandies for x in candies]
+        return outPut
+
+
+s = Solution()
+
+candies = [2, 3, 5, 1, 3]
+extraCandies = 3
+rslt = s.findCandies(candies, extraCandies)
+print(rslt)
