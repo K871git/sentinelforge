@@ -149,8 +149,17 @@ end = 7
 #             return 9
 #         else:
 #             return num % 9
+#     def addDigits(self, num: int) -> int:
+#         if num == 0:
+#             return 0
+#         if num % 9 == 0:
+#             return 9
+#         else:
+#             return num % 9
 
 
+# s = Solution()
+# print(s.addDigits(88))
 # s = Solution()
 # print(s.addDigits(88))
 
