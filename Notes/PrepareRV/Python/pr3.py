@@ -118,30 +118,37 @@ end = 7
 
 
 # class Solution:
-    # def sumDigits(self, num: int) -> int:
-    # if num <= 0:
-    #     return 0
-    # sum = 0
-    # while num > 0:
-    #     digit = num % 10
-    #     sum = sum + digit
-    #     num //= 10
-    # return sum
+# def sumDigits(self, num: int) -> int:
+# if num <= 0:
+#     return 0
+# sum = 0
+# while num > 0:
+#     digit = num % 10
+#     sum = sum + digit
+#     num //= 10
+# return sum
 
-    # def addDigits(self, num):
-    #     total = self.sumDig(num)
-    #     while total > 9:
-    #         total = self.sumDig(total)
-    #     return total
+# def addDigits(self, num):
+#     total = self.sumDig(num)
+#     while total > 9:
+#         total = self.sumDig(total)
+#     return total
 
-    # def sumDig(self, num):
-    #     total = 0
-    #     while num > 0:
-    #         total = total + (num % 10)
-    #         num //= 10
-    #     print(total)
-    #     return total
+# def sumDig(self, num):
+#     total = 0
+#     while num > 0:
+#         total = total + (num % 10)
+#         num //= 10
+#     print(total)
+#     return total
 
+#     def addDigits(self, num: int) -> int:
+#         if num == 0:
+#             return 0
+#         if num % 9 == 0:
+#             return 9
+#         else:
+#             return num % 9
 #     def addDigits(self, num: int) -> int:
 #         if num == 0:
 #             return 0
@@ -151,6 +158,8 @@ end = 7
 #             return num % 9
 
 
+# s = Solution()
+# print(s.addDigits(88))
 # s = Solution()
 # print(s.addDigits(88))
 
@@ -167,38 +176,3 @@ dont give solution until i ask
 you can give hint and improvement hint so
 ready for topic?
 """
-# print(s.countDigits(12))
-
-
-# def cnt_digits(num: int) -> int:
-#     original = num
-#     cnt = 0
-#     while num > 0:
-#         n = num % 10
-#         if original % n == 0:
-#             cnt += 1
-#         num = num // 10
-#     return cnt
-
-
-# n = 12
-# print(cnt_digits(n))
-
-# Kids with greatest number of candies
-
-
-class Solution:
-    def findCandies(self, candies: list[int], extraCandies: int) -> list[bool]:
-        maxCandies = max(candies)
-        outPut = [(x + extraCandies) >= maxCandies for x in candies]
-        return outPut
-
-
-s = Solution()
-
-candies = [12,1,12]
-extraCandies = 10
-rslt = s.findCandies(candies, extraCandies)
-print(rslt)
-
-# [true,false,true]
