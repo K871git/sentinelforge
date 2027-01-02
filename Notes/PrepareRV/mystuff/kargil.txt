@@ -1,0 +1,64 @@
+clickhouse learning : 
+
+1) make tables : user_events and daily_dashboard
+
+# making the API's 
+-- production ready code
+-- constructor creation
+-- philosophy of writing production level code
+-- get familier with the advance concepts
+
+-- promises, fetch, overview
+
+-- sparse indexes, B-tree (database)
+-- Vector DB : similarity[Distance metric Cosine (most common) Euclidean distance Dot product]
+-- RAG (Retrieval-Augmented Generation) pipeline : attention machanism(while LLM generating the response)
+-- good chunking->every chunk should have full meaning
+-- prompt engineering, Embedding (machine learning).
+-- Approximate Nearest Neighbor : vectordb
+-- AI formation with Tenserflow and Huggingface and AI data sites
+
+-- prompts for building 
+-- while AI development and while doing developing new AI LLM model i use python so can you give usefull sites for my data training sites that helps to develop an Robust AI
+-- fetch methods and its functional context : how things get executed bts and with full details
+
+rule win_agent_tesla_ab4444e9 {  meta: author = "Johannes Bader" date = "2020-10-01" description = "detects Agent Tesla"  hash = "dcd7323af2490ceccfc9da2c7f92c54a"  malpedia_family = "win.agent_tesla"   tlp = "TLP:WHITE" version = "v1.0"  yarahub_author_email = "yara@bin.re"          yarahub_author_twitter = "@viql"       25  yarahub_license = "CC BY-SA 4.0" yarahub_reference_md5 = "dcd7323af2490ceccfc9da2c7f92c54a"  varchar32 yarahub_rule_matching_tlp = "TLP:WHITE"    varchar 15 yarahub_rule_sharing_tlp = "TLP:WHITE"    yarahub_uuid = "ab4444e9-18b1-4920-b105-35377741899f"  strings: $string_1 = "get_CHoo" $string_2 = "get_Lenght" $string_3 = "get_kbok" $string_4 = "get_sSL" $string_5 = "get_useSeparateFolderTree" $string_6 = "set_AccountCredentialsModel" $string_7 = "set_BindingAccountConfiguration" $string_8 = "set_CHoo" $string_9 = "set_CreateNoWindow" $string_10 = "set_IdnAddress" $string_11 = "set_IsBodyHtml" $string_12 = "set_Lenght" $string_13 = "set_MaximumAutomaticRedirections" $string_14 = "set_UseShellExecute" $string_15 = "set_disabledByRestriction" $string_16 = "set_kbok" $string_17 = "set_sSL" $string_18 = "set_signingEncryptionPreset" $string_19 = "set_useSeparateFolderTree"  condition: uint16(0) == 0x5A4D and 15 of ($string_*) } 
+-- this is the yara rule so 
+-- i dont know what the heck yara means  
+-- explain in deep please what is it and how i can go with it  
+-- explain everything about yara please i ve no any word hear about yara
+-- explain the flow fof antivirus and detecting the malware
+-- how the rules are created and who reads the files and how the process goes 
+
+-- websocket : polling
+
+// current learning 
+
+color hierarchy -- while developing sclable App
+
+=================================
+Act as a 20+ YOE software engineer, 
+network administrator, and database engineer, and 
+help me prepare for a Laravel SE-I interview: explain each concept briefly and clearly, 
+including its purpose, how it works behind the scenes, why it matters, and practical examples or code; 
+finish each topic with challenging interview questions. 
+-- remember do not give false guidance
+-- do not give the wrong assumptions, answers or any wrong stuff keep this in mind
+-- do search geniune resources, blogs, papers, coding problems as well to genrate answer
+so are you ready? just tell in single line
+
+
+==============================================
+Act as an experienced software engineer, network administrator, and database engineer with 20+ years of practical experience. I will provide a topic in the chat; use that topic to help me prepare for an interview at the role and level I specify—or ask me if they’re missing.
+
+For each concept, explain briefly and clearly:
+- What it is and its purpose
+- How it works behind the scenes
+- Why it matters in real-world systems
+- A practical example, code sample, or scenario when relevant
+- Common pitfalls and misconceptions
+
+End each concept with challenging, relevant interview questions. Be accurate, avoid unsupported assumptions, and distinguish facts from anything version-, framework-, or environment-dependent. Don’t invent details; state uncertainty when needed.
+
+When useful, consult and cite genuine, authoritative resources, such as official documentation, reputable technical articles, research papers, and coding-problem sources. Use current sources when the topic may have changed, and include links for verification.`
+ready? tell me in single line 
